@@ -43,6 +43,7 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
   const [isCollective, setIsCollective] = useState(true);
   const [tier, setTier] = useState<MeetingTier>('Leadership & Managers');
   const [dueDate, setDueDate] = useState('');
+  const [followupDatesText, setFollowupDatesText] = useState('');
   const [priority, setPriority] = useState<PriorityLevel>('Medium');
   const [status, setStatus] = useState<ActionStatus>('To Do / Not Started');
   const [meetingId, setMeetingId] = useState('');
@@ -61,6 +62,7 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
       setIsCollective(Boolean(initialItem.isCollective));
       setTier(initialItem.tier || 'Leadership & Managers');
       setDueDate(initialItem.dueDate);
+      setFollowupDatesText((initialItem.followupDates || []).join(', '));
       setPriority(initialItem.priority);
       setStatus(initialItem.status);
       setMeetingId(initialItem.meetingId);
@@ -73,6 +75,7 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
       setIsCollective(true);
       setTier('Leadership & Managers');
       setDueDate('');
+      setFollowupDatesText('');
       setPriority('Medium');
       setStatus('To Do / Not Started');
       setMeetingId('');
@@ -95,6 +98,12 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
       return;
     }
 
+    const followupDates = followupDatesText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 30);
+
     const linkedMeeting = meetings.find((m) => m.id === meetingId);
     setSaving(true);
     setError(null);
@@ -111,6 +120,7 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
         taggedEmails: initialItem?.taggedEmails || [],
         isCollective,
         dueDate,
+        followupDates,
         priority,
         status,
       });
@@ -124,21 +134,21 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#271c3b]/45 backdrop-blur-xs flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="action-modal-title"
     >
-      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
-          <h2 id="action-modal-title" className="font-display text-base font-semibold text-slate-900">
-            {initialItem ? 'Edit Task' : 'New Collective / Action Task'}
+      <div className="bg-white border border-[#e9e3f3] rounded-[20px] shadow-2xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#e9e3f3] flex items-center justify-between gap-4">
+          <h2 id="action-modal-title" className="text-base font-bold text-[#271c3b]">
+            {initialItem ? 'Edit Follow-Up / Task' : 'Add Follow-Up / Collective Task'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+            className="w-8 h-8 flex items-center justify-center text-[#655b76] hover:text-[#271c3b] rounded-lg bg-[#f6f1ff] hover:bg-[#e5d9fa] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -146,13 +156,13 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
 
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-4">
           {error && (
-            <div className="border border-red-200 bg-red-50 rounded-lg px-3.5 py-2.5 text-xs text-red-700">
+            <div className="border border-rose-200 bg-rose-50 rounded-xl px-3.5 py-2.5 text-xs text-rose-700 font-medium">
               {error}
             </div>
           )}
 
           <div>
-            <label htmlFor="action-title" className="block text-xs font-medium text-slate-700 mb-1.5">
+            <label htmlFor="action-title" className="block text-xs font-semibold text-[#655b76] mb-1.5">
               Task Title
             </label>
             <input
@@ -163,12 +173,12 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Finalize Q1 cohort capacity sheet"
-              className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+              className="w-full px-3.5 py-2 text-sm text-[#271c3b] bg-white border border-[#d9ceee] rounded-xl focus:outline-2 focus:outline-[#8851e0]"
             />
           </div>
 
           <div>
-            <label htmlFor="action-desc" className="block text-xs font-medium text-slate-700 mb-1.5">
+            <label htmlFor="action-desc" className="block text-xs font-semibold text-[#655b76] mb-1.5">
               Details / Acceptance Criteria
             </label>
             <textarea
@@ -178,13 +188,13 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Optional context for collaborators..."
-              className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 resize-y"
+              className="w-full px-3.5 py-2 text-sm text-[#271c3b] bg-white border border-[#d9ceee] rounded-xl focus:outline-2 focus:outline-[#8851e0] resize-y"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="action-assignee" className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label htmlFor="action-assignee" className="block text-xs font-semibold text-[#655b76] mb-1.5">
                 Primary Owner Name
               </label>
               <input
@@ -194,11 +204,11 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
                 maxLength={LIMITS.ASSIGNEE_MAX}
                 value={assignee}
                 onChange={(e) => setAssignee(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                className="w-full px-3.5 py-2 text-sm text-[#271c3b] bg-white border border-[#d9ceee] rounded-xl focus:outline-2 focus:outline-[#8851e0]"
               />
             </div>
             <div>
-              <label htmlFor="action-owner-email" className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label htmlFor="action-owner-email" className="block text-xs font-semibold text-[#655b76] mb-1.5">
                 Owner Email
               </label>
               <input
@@ -206,21 +216,21 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
                 type="email"
                 value={ownerEmail}
                 onChange={(e) => setOwnerEmail(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                className="w-full px-3.5 py-2 text-sm text-[#271c3b] bg-white border border-[#d9ceee] rounded-xl focus:outline-2 focus:outline-[#8851e0]"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label htmlFor="action-priority" className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label htmlFor="action-priority" className="block text-xs font-semibold text-[#655b76] mb-1.5">
                 Priority
               </label>
               <select
                 id="action-priority"
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as PriorityLevel)}
-                className="w-full px-3 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm text-[#271c3b] bg-white border border-[#d9ceee] rounded-xl focus:outline-2 focus:outline-[#8851e0]"
               >
                 {PRIORITY_LEVELS.map((p) => (
                   <option key={p} value={p}>
@@ -230,14 +240,14 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
               </select>
             </div>
             <div>
-              <label htmlFor="action-status" className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label htmlFor="action-status" className="block text-xs font-semibold text-[#655b76] mb-1.5">
                 Stage
               </label>
               <select
                 id="action-status"
                 value={status}
                 onChange={(e) => setStatus(e.target.value as ActionStatus)}
-                className="w-full px-3 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm text-[#271c3b] bg-white border border-[#d9ceee] rounded-xl focus:outline-2 focus:outline-[#8851e0]"
               >
                 {ACTION_STATUSES.map((s) => (
                   <option key={s} value={s}>
@@ -247,7 +257,7 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
               </select>
             </div>
             <div>
-              <label htmlFor="action-due" className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label htmlFor="action-due" className="block text-xs font-semibold text-[#655b76] mb-1.5">
                 Due Date
               </label>
               <input
@@ -255,21 +265,35 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono tabular-nums text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm font-mono tabular-nums text-[#271c3b] bg-white border border-[#d9ceee] rounded-xl focus:outline-2 focus:outline-[#8851e0]"
               />
             </div>
           </div>
 
+          <div>
+            <label htmlFor="action-followups" className="block text-xs font-semibold text-[#655b76] mb-1.5">
+              Previous Follow-Up Dates (comma-separated)
+            </label>
+            <input
+              id="action-followups"
+              type="text"
+              value={followupDatesText}
+              onChange={(e) => setFollowupDatesText(e.target.value)}
+              placeholder="e.g. 2026-04-14, 2026-04-18"
+              className="w-full px-3.5 py-2 text-sm font-mono text-[#271c3b] bg-white border border-[#d9ceee] rounded-xl focus:outline-2 focus:outline-[#8851e0]"
+            />
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="action-tier" className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label htmlFor="action-tier" className="block text-xs font-semibold text-[#655b76] mb-1.5">
                 Visibility Tier
               </label>
               <select
                 id="action-tier"
                 value={tier}
                 onChange={(e) => setTier(e.target.value as MeetingTier)}
-                className="w-full px-3 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm text-[#271c3b] bg-white border border-[#d9ceee] rounded-xl focus:outline-2 focus:outline-[#8851e0]"
               >
                 {MEETING_TIERS.map((t) => (
                   <option key={t} value={t}>
@@ -279,14 +303,14 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
               </select>
             </div>
             <div>
-              <label htmlFor="action-meeting" className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label htmlFor="action-meeting" className="block text-xs font-semibold text-[#655b76] mb-1.5">
                 Source Meeting (Optional)
               </label>
               <select
                 id="action-meeting"
                 value={meetingId}
                 onChange={(e) => setMeetingId(e.target.value)}
-                className="w-full px-3 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm text-[#271c3b] bg-white border border-[#d9ceee] rounded-xl focus:outline-2 focus:outline-[#8851e0]"
               >
                 <option value="">Collective / Standalone task</option>
                 {meetings.map((m) => (
@@ -300,24 +324,24 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
 
           {directoryUsers.length > 0 && (
             <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-slate-700">
+              <label className="block text-xs font-semibold text-[#655b76]">
                 Assigned Collaborators ({assignedEmails.length})
               </label>
-              <div className="border border-slate-200 rounded-lg p-2.5 max-h-28 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 bg-slate-50/50">
+              <div className="border border-[#e9e3f3] rounded-xl p-2.5 max-h-28 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 bg-[#faf7ff]">
                 {directoryUsers.map((u) => {
                   const norm = u.email.toLowerCase();
                   return (
                     <label
                       key={u.id}
-                      className="flex items-center gap-2 px-2 py-1 rounded hover:bg-white text-xs cursor-pointer"
+                      className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-white text-xs cursor-pointer"
                     >
                       <input
                         type="checkbox"
                         checked={assignedEmails.includes(norm)}
                         onChange={() => toggleEmail(norm)}
-                        className="rounded border-slate-300"
+                        className="rounded border-[#d9ceee] accent-[#6936dc]"
                       />
-                      <span className="truncate text-slate-800">{u.fullName}</span>
+                      <span className="truncate text-[#271c3b]">{u.fullName}</span>
                     </label>
                   );
                 })}
@@ -325,28 +349,28 @@ export const ActionItemModal: React.FC<ActionItemModalProps> = ({
             </div>
           )}
 
-          <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+          <label className="flex items-center gap-2 text-xs text-[#271c3b] font-medium cursor-pointer">
             <input
               type="checkbox"
               checked={isCollective}
               onChange={(e) => setIsCollective(e.target.checked)}
-              className="rounded border-slate-300"
+              className="rounded border-[#d9ceee] accent-[#6936dc]"
             />
             <span>Shared / Collective Board responsibility</span>
           </label>
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-3">
+          <div className="pt-3 border-t border-[#e9e3f3] flex items-center justify-end gap-3">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-[#5b4c72] bg-[#f6f1ff] hover:bg-[#e5d9fa] rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-4 py-2 text-sm font-medium text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#6936dc] hover:bg-[#5728c4] disabled:opacity-60 rounded-xl shadow-[0_6px_16px_rgba(105,54,220,0.28)] transition-colors cursor-pointer"
             >
               {saving ? 'Saving...' : initialItem ? 'Save Changes' : 'Create Task'}
             </button>

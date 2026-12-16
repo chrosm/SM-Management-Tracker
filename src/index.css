@@ -6,11 +6,31 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+:root {
+  --ink: #271c3b;
+  --muted: #655b76;
+  --line: #e9e3f3;
+  --paper: #ffffff;
+  --bg: #f7f5ff;
+  --nav: #25193c;
+  --purple: #6836d9;
+  --purple-hover: #5123ba;
+  --purple-soft: #f0eaff;
+  --shadow: 0 5px 20px #45218a0a;
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);
+    color: var(--ink);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background: radial-gradient(ellipse at 90% 0%, #ffe9f5, transparent 38rem), var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -20,6 +40,18 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+}
+
+.cmd-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+.cmd-sidebar {
+  background: linear-gradient(165deg, #332052, #21172f 82%);
+  color: #eee7ff;
 }
 
 @media (prefers-reduced-motion: reduce) {

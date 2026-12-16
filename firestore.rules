@@ -167,7 +167,7 @@ service cloud.firestore {
         'ownerId', 'ownerEmail', 'title', 'meetingType', 'tier', 'status',
         'scheduledDate', 'scheduledTime', 'durationMins', 'actualDurationSecs',
         'location', 'attendees', 'assignedEmails', 'agenda', 'notes',
-        'createdAt', 'updatedAt'
+        'wordKey', 'wordName', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.ownerId) &&
       data.ownerEmail is string &&
@@ -195,6 +195,8 @@ service cloud.firestore {
       data.agenda.size() <= 4000 &&
       data.notes is string &&
       data.notes.size() <= 15000 &&
+      (!('wordKey' in data) || (data.wordKey is string && data.wordKey.size() <= 128)) &&
+      (!('wordName' in data) || (data.wordName is string && data.wordName.size() <= 200)) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -219,7 +221,8 @@ service cloud.firestore {
       data.keys().hasOnly([
         'ownerId', 'ownerEmail', 'meetingId', 'meetingTitle', 'tier',
         'title', 'description', 'assignee', 'assignedEmails', 'taggedEmails',
-        'isCollective', 'dueDate', 'priority', 'status', 'createdAt', 'updatedAt'
+        'isCollective', 'dueDate', 'priority', 'status', 'followupDates',
+        'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.ownerId) &&
       data.ownerEmail is string &&
@@ -244,6 +247,7 @@ service cloud.firestore {
       isValidOptionalDateString(data.dueDate) &&
       data.priority in ['Low', 'Medium', 'High'] &&
       data.status in ['To Do / Not Started', 'In Progress', 'Under Review', 'Completed'] &&
+      (!('followupDates' in data) || isBoundedStringList(data.followupDates, 20, 40)) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -329,6 +333,98 @@ service cloud.firestore {
       data.decidedBy.size() <= 100 &&
       isValidDateString(data.decidedDate) &&
       data.impact in ['Low', 'Medium', 'High'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidCalendarEvent(data) {
+      return data.keys().hasAll([
+        'ownerId', 'ownerEmail', 'title', 'date', 'time', 'eventType',
+        'notes', 'assignedEmails', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'ownerEmail', 'title', 'date', 'time', 'eventType',
+        'notes', 'assignedEmails', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.ownerEmail is string &&
+      data.ownerEmail.size() >= 3 &&
+      data.ownerEmail.size() <= 254 &&
+      data.title is string &&
+      data.title.size() >= 1 &&
+      data.title.size() <= 200 &&
+      isValidDateString(data.date) &&
+      isValidTimeString(data.time) &&
+      data.eventType in ['Meeting', 'Deadline', 'Reminder', 'Event'] &&
+      data.notes is string &&
+      data.notes.size() <= 2000 &&
+      isBoundedStringList(data.assignedEmails, 20, 254) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+        'ownerId', 'ownerEmail', 'title', 'category', 'date', 'amount', 'status', 'notes',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'ownerEmail', 'title', 'category', 'date', 'amount', 'status', 'notes',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.ownerEmail is string &&
+      data.ownerEmail.size() >= 3 &&
+      data.ownerEmail.size() <= 254 &&
+      data.title is string &&
+      data.title.size() >= 1 &&
+      data.title.size() <= 200 &&
+      data.category in ['Office', 'Meeting', 'Event', 'Software', 'Other'] &&
+      isValidOptionalDateString(data.date) &&
+      data.amount is string &&
+      data.amount.size() <= 40 &&
+      data.status in ['Pending', 'Submitted', 'Approved', 'Paid', 'Rejected'] &&
+      data.notes is string &&
+      data.notes.size() <= 2000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidDepartmentPulse(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'coverage', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'coverage', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 100 &&
+        data.coverage is int &&
+        data.coverage >= 0 &&
+        data.coverage <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStakeholder(data) {
+      return data.keys().hasAll([
+        'ownerId', 'name', 'role', 'department', 'email', 'phone', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'name', 'role', 'department', 'email', 'phone', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.name is string &&
+      data.name.size() >= 1 &&
+      data.name.size() <= 120 &&
+      data.role is string &&
+      data.role.size() <= 120 &&
+      data.department is string &&
+      data.department.size() <= 100 &&
+      data.email is string &&
+      data.email.size() <= 254 &&
+      data.phone is string &&
+      data.phone.size() <= 60 &&
+      data.notes is string &&
+      data.notes.size() <= 2000 &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -451,10 +547,11 @@ service cloud.firestore {
           isAdmin() ||
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'actualDurationSecs', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['agenda', 'notes', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['wordKey', 'wordName', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'meetingType', 'tier', 'status', 'scheduledDate', 'scheduledTime',
             'durationMins', 'actualDurationSecs', 'location', 'attendees', 'assignedEmails',
-            'agenda', 'notes', 'updatedAt'
+            'agenda', 'notes', 'wordKey', 'wordName', 'updatedAt'
           ])
         );
       allow delete: if isValidId(meetingId) && isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
@@ -499,9 +596,11 @@ service cloud.firestore {
           isAdmin() ||
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['taggedEmails', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['followupDates', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'description', 'assignee', 'ownerEmail', 'assignedEmails', 'taggedEmails',
-            'isCollective', 'tier', 'dueDate', 'priority', 'status', 'meetingId', 'meetingTitle', 'updatedAt'
+            'isCollective', 'tier', 'dueDate', 'priority', 'status', 'followupDates',
+            'meetingId', 'meetingTitle', 'updatedAt'
           ])
         );
       allow delete: if isValidId(itemId) && isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
@@ -564,6 +663,114 @@ service cloud.firestore {
           'summary', 'rationale', 'decidedBy', 'decidedDate', 'impact', 'assignedEmails', 'updatedAt'
         ]);
       allow delete: if isValidId(decisionId) && isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // ── /calendarEvents/{eventId} ─────────────────────────────────────────────
+    match /calendarEvents/{eventId} {
+      allow get: if isValidId(eventId) && isSignedIn() && (
+        isAdmin() ||
+        existing().ownerId == request.auth.uid ||
+        (isVerifiedUser() && (existing().ownerEmail == verifiedEmail() || verifiedEmail() in existing().assignedEmails))
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        existing().ownerId == request.auth.uid ||
+        (isVerifiedUser() && (existing().ownerEmail == verifiedEmail() || verifiedEmail() in existing().assignedEmails))
+      );
+      allow create: if isValidId(eventId) &&
+        isVerifiedUser() &&
+        isValidCalendarEvent(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(eventId) &&
+        isVerifiedUser() &&
+        (isAdmin() || existing().ownerId == request.auth.uid || verifiedEmail() in existing().assignedEmails) &&
+        isValidCalendarEvent(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().ownerEmail == existing().ownerEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'date', 'time', 'eventType', 'notes', 'assignedEmails', 'updatedAt'
+        ]);
+      allow delete: if isValidId(eventId) && isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // ── /expenses/{expenseId} ───────────────────────────────────────────────────
+    match /expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && isSignedIn() && (
+        isAdmin() ||
+        existing().ownerId == request.auth.uid ||
+        (isVerifiedUser() && existing().ownerEmail == verifiedEmail())
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        existing().ownerId == request.auth.uid ||
+        (isVerifiedUser() && existing().ownerEmail == verifiedEmail())
+      );
+      allow create: if isValidId(expenseId) &&
+        isVerifiedUser() &&
+        isValidExpense(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(expenseId) &&
+        isVerifiedUser() &&
+        (isAdmin() || existing().ownerId == request.auth.uid || existing().ownerEmail == verifiedEmail()) &&
+        isValidExpense(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().ownerEmail == existing().ownerEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'date', 'amount', 'status', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(expenseId) && isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // ── /departmentPulse/{pulseId} ────────────────────────────────────────────
+    match /departmentPulse/{pulseId} {
+      allow get, list: if isValidId(pulseId) && isVerifiedUser() && isWorkspaceMember();
+      allow create: if isValidId(pulseId) &&
+        isVerifiedUser() &&
+        isWorkspaceMember() &&
+        isValidDepartmentPulse(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(pulseId) &&
+        isVerifiedUser() &&
+        isWorkspaceMember() &&
+        isValidDepartmentPulse(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'coverage', 'updatedAt']);
+      allow delete: if isValidId(pulseId) && isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // ── /stakeholders/{stakeholderId} ─────────────────────────────────────────
+    match /stakeholders/{stakeholderId} {
+      allow get, list: if isValidId(stakeholderId) && isVerifiedUser() && isWorkspaceMember();
+      allow create: if isValidId(stakeholderId) &&
+        isVerifiedUser() &&
+        isWorkspaceMember() &&
+        isValidStakeholder(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(stakeholderId) &&
+        isVerifiedUser() &&
+        isWorkspaceMember() &&
+        isValidStakeholder(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'role', 'department', 'email', 'phone', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(stakeholderId) && isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
     }
   }
 }

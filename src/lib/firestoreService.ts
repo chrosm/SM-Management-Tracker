@@ -10,22 +10,30 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { addDaysISO, getTodayISO } from './dateUtils';
+import { getTodayISO } from './dateUtils';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { ParsedHistoricalRow, ParsedUserRow } from './spreadsheetUtils';
+import { isValidWordFilename, saveWordFileDataUrl } from './wordStore';
 import {
   ActionItem,
   ActionStatus,
   AVATAR_COLORS,
+  CalendarEvent,
+  CalendarEventType,
   ConfidentialMeetingNotes,
   Decision,
+  DepartmentPulse,
   DirectoryUser,
+  ExpenseCategory,
+  ExpenseItem,
+  ExpenseStatus,
   LIMITS,
   Meeting,
   MeetingStatus,
   MeetingTier,
   MeetingType,
   PriorityLevel,
+  Stakeholder,
   UserProfile,
   UserRole,
 } from '../types/meeting';
@@ -276,6 +284,8 @@ export interface MeetingInput {
   assignedEmails: string[];
   agenda: string;
   notes: string;
+  wordKey?: string;
+  wordName?: string;
 }
 
 export async function createMeeting(
@@ -299,7 +309,7 @@ export async function createMeeting(
     : '09:00';
 
   try {
-    const docRef = await addDoc(collection(db, path), {
+    const payload: Record<string, unknown> = {
       ownerId: uid,
       ownerEmail: normalizedOwnerEmail,
       title,
@@ -317,7 +327,10 @@ export async function createMeeting(
       notes: input.notes.slice(0, LIMITS.NOTES_MAX),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
+    };
+    if (input.wordKey) payload.wordKey = input.wordKey.slice(0, LIMITS.UID_MAX);
+    if (input.wordName) payload.wordName = input.wordName.slice(0, LIMITS.WORD_NAME_MAX);
+    const docRef = await addDoc(collection(db, path), payload);
     return docRef.id;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
@@ -339,7 +352,7 @@ export async function updateMeetingDetails(meetingId: string, input: MeetingInpu
     : '09:00';
 
   try {
-    await updateDoc(doc(db, 'meetings', meetingId), {
+    const payload: Record<string, unknown> = {
       title,
       meetingType: input.meetingType,
       tier: input.tier,
@@ -353,6 +366,26 @@ export async function updateMeetingDetails(meetingId: string, input: MeetingInpu
       assignedEmails: sanitizeEmails(input.assignedEmails),
       agenda: input.agenda.slice(0, LIMITS.AGENDA_MAX),
       notes: input.notes.slice(0, LIMITS.NOTES_MAX),
+      updatedAt: serverTimestamp(),
+    };
+    if (input.wordKey !== undefined) payload.wordKey = input.wordKey.slice(0, LIMITS.UID_MAX);
+    if (input.wordName !== undefined) payload.wordName = input.wordName.slice(0, LIMITS.WORD_NAME_MAX);
+    await updateDoc(doc(db, 'meetings', meetingId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateMeetingWordAttachment(
+  meetingId: string,
+  wordKey: string,
+  wordName: string
+): Promise<void> {
+  const path = `meetings/${meetingId}`;
+  try {
+    await updateDoc(doc(db, 'meetings', meetingId), {
+      wordKey: wordKey.slice(0, LIMITS.UID_MAX),
+      wordName: wordName.slice(0, LIMITS.WORD_NAME_MAX),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -463,6 +496,14 @@ export interface ActionItemInput {
   dueDate: string;
   priority: PriorityLevel;
   status: ActionStatus;
+  followupDates?: string[];
+}
+
+function sanitizeFollowupDates(raw?: string[]): string[] {
+  if (!raw || raw.length === 0) return [];
+  return Array.from(
+    new Set(raw.map((s) => s.trim().slice(0, 40)).filter((s) => s.length > 0))
+  ).slice(0, LIMITS.FOLLOWUP_DATES_MAX);
 }
 
 export async function createActionItem(uid: string, input: ActionItemInput): Promise<string> {
@@ -480,6 +521,7 @@ export async function createActionItem(uid: string, input: ActionItemInput): Pro
     ownerEmail ? [ownerEmail, ...input.assignedEmails] : input.assignedEmails
   );
   const taggedEmails = sanitizeEmails(input.taggedEmails || []);
+  const followupDates = sanitizeFollowupDates(input.followupDates);
 
   try {
     const ref = await addDoc(collection(db, path), {
@@ -497,6 +539,7 @@ export async function createActionItem(uid: string, input: ActionItemInput): Pro
       dueDate,
       priority: input.priority,
       status: input.status,
+      followupDates,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -566,6 +609,22 @@ export async function updateActionItemDetails(
       dueDate,
       priority: input.priority,
       status: input.status,
+      followupDates: sanitizeFollowupDates(input.followupDates),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateActionItemFollowupDates(
+  itemId: string,
+  followupDates: string[]
+): Promise<void> {
+  const path = `actionItems/${itemId}`;
+  try {
+    await updateDoc(doc(db, 'actionItems', itemId), {
+      followupDates: sanitizeFollowupDates(followupDates),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -881,290 +940,428 @@ export async function importHistoricalMeetingsAndTasks(
   }
 }
 
-// ── User-Triggered Sample Workspace Seeding ───────────────────────────────────
+// ── Calendar Events (Year Calendar & Schedule) ─────────────────────────────────
 
-export async function seedDemoWorkspace(
+export interface CalendarEventInput {
+  title: string;
+  date: string;
+  time: string;
+  eventType: CalendarEventType;
+  notes: string;
+  assignedEmails: string[];
+}
+
+export async function createCalendarEvent(
   uid: string,
-  userEmail: string,
-  displayName: string
-): Promise<void> {
-  const today = getTodayISO();
-  const normEmail = userEmail.trim().toLowerCase();
-  const userShort = displayName.split(' ')[0] || 'Alex';
+  ownerEmail: string,
+  input: CalendarEventInput
+): Promise<string> {
+  const path = 'calendarEvents';
+  const title = input.title.trim().slice(0, LIMITS.ACTION_TITLE_MAX);
+  if (!title) throw new Error('Event title is required.');
+  const date = LIMITS.DATE_PATTERN.test(input.date) ? input.date : getTodayISO();
+  const time = LIMITS.TIME_PATTERN.test(input.time) ? input.time : '10:00';
+  const normOwner = ownerEmail.trim().toLowerCase().slice(0, LIMITS.EMAIL_MAX);
 
-  // Seed directory teammates first so assignment & @mentions work immediately
-  const sampleDirectory: AdminUserUpdate[] = [
-    {
-      fullName: 'Dr. Elena Vance',
-      email: 'elena.vance@studymedic.com',
-      role: 'C-Team',
-      department: 'Academic Operations',
-      designation: 'Chief Academic Officer',
-      canCreateMeetings: true,
-      canViewCTeamConfidential: true,
-      assignedDirectReports: ['marcus.chen@studymedic.com', 'priya.patel@studymedic.com'],
-    },
-    {
-      fullName: 'Marcus Chen',
-      email: 'marcus.chen@studymedic.com',
-      role: 'Manager',
-      department: 'Platform Engineering',
-      designation: 'Engineering Manager',
-      canCreateMeetings: true,
-      canViewCTeamConfidential: false,
-      assignedDirectReports: [],
-    },
-    {
-      fullName: 'Priya Patel',
-      email: 'priya.patel@studymedic.com',
-      role: 'Manager',
-      department: 'Product Design',
-      designation: 'Design Lead',
-      canCreateMeetings: true,
-      canViewCTeamConfidential: false,
-      assignedDirectReports: [],
-    },
-  ];
-
-  for (const teammate of sampleDirectory) {
-    if (teammate.email !== normEmail) {
-      await upsertDirectoryUserAsAdmin(teammate);
-    }
-  }
-
-  const meetingsBatch = writeBatch(db);
-  const m1Ref = doc(collection(db, 'meetings'));
-  const m2Ref = doc(collection(db, 'meetings'));
-  const m3Ref = doc(collection(db, 'meetings'));
-  const m4Ref = doc(collection(db, 'meetings'));
-
-  const seedMeetings: Array<{
-    ref: typeof m1Ref;
-    data: Omit<Meeting, 'id' | 'createdAt' | 'updatedAt'>;
-  }> = [
-    {
-      ref: m1Ref,
-      data: {
-        ownerId: uid,
-        ownerEmail: normEmail,
-        title: 'Q1 Executive Roadmap & Clinical Capacity Sync',
-        meetingType: 'Planning',
-        tier: 'C-Team Executive',
-        status: 'Completed',
-        scheduledDate: addDaysISO(today, -2),
-        scheduledTime: '10:00',
-        durationMins: 60,
-        actualDurationSecs: 3420,
-        location: 'Boardroom A / Google Meet',
-        attendees: [userShort, 'Dr. Elena Vance', 'Marcus Chen', 'Priya Patel'],
-        assignedEmails: sanitizeEmails([
-          normEmail,
-          'elena.vance@studymedic.com',
-          'marcus.chen@studymedic.com',
-          'priya.patel@studymedic.com',
-        ]),
-        agenda: '1. Review Q4 cohort delivery velocity\n2. Lock Q1 engineering commitments\n3. Confirm onboarding rollout dates',
-        notes: 'Agreed to prioritize automated student onboarding and latency improvements before expanding third-party connectors.',
-      },
-    },
-    {
-      ref: m2Ref,
-      data: {
-        ownerId: uid,
-        ownerEmail: normEmail,
-        title: 'Weekly Engineering & Design Standup',
-        meetingType: 'Team Sync',
-        tier: 'Leadership & Managers',
-        status: 'Scheduled',
-        scheduledDate: today,
-        scheduledTime: '11:00',
-        durationMins: 30,
-        actualDurationSecs: 0,
-        location: 'Google Meet',
-        attendees: [userShort, 'Marcus Chen', 'Priya Patel'],
-        assignedEmails: sanitizeEmails([
-          normEmail,
-          'marcus.chen@studymedic.com',
-          'priya.patel@studymedic.com',
-        ]),
-        agenda: '1. Sprint blockers check-in\n2. Release candidate sign-off\n3. Mobile QA walkthrough',
-        notes: '',
-      },
-    },
-    {
-      ref: m3Ref,
-      data: {
-        ownerId: uid,
-        ownerEmail: normEmail,
-        title: 'Hospital Partner — Annual SLA & Renewal Review',
-        meetingType: 'Client',
-        tier: 'Leadership & Managers',
-        status: 'Scheduled',
-        scheduledDate: today,
-        scheduledTime: '14:30',
-        durationMins: 45,
-        actualDurationSecs: 0,
-        location: 'Zoom Room #412',
-        attendees: [userShort, 'Dr. Elena Vance'],
-        assignedEmails: sanitizeEmails([normEmail, 'elena.vance@studymedic.com']),
-        agenda: '1. Q4 uptime & SLA metrics walkthrough\n2. Multi-campus rollout timeline\n3. Seat expansion proposal',
-        notes: '',
-      },
-    },
-    {
-      ref: m4Ref,
-      data: {
-        ownerId: uid,
-        ownerEmail: normEmail,
-        title: '1:1 Leadership Check-in — Dr. Elena Vance',
-        meetingType: '1:1',
-        tier: 'C-Team Executive',
-        status: 'Completed',
-        scheduledDate: addDaysISO(today, -1),
-        scheduledTime: '15:00',
-        durationMins: 30,
-        actualDurationSecs: 1680,
-        location: 'Executive Room 304',
-        attendees: [userShort, 'Dr. Elena Vance'],
-        assignedEmails: sanitizeEmails([normEmail, 'elena.vance@studymedic.com']),
-        agenda: '1. Academic ops hiring rubric\n2. Mentor onboarding cadence',
-        notes: 'Elena will lead the clinical faculty interview rubric calibration next week.',
-      },
-    },
-  ];
-
-  for (const m of seedMeetings) {
-    meetingsBatch.set(m.ref, {
-      ...m.data,
+  try {
+    const ref = await addDoc(collection(db, path), {
+      ownerId: uid,
+      ownerEmail: normOwner,
+      title,
+      date,
+      time,
+      eventType: input.eventType,
+      notes: input.notes.trim().slice(0, LIMITS.ACTION_DESC_MAX),
+      assignedEmails: sanitizeEmails([normOwner, ...input.assignedEmails]),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
   }
+}
+
+export async function updateCalendarEvent(
+  eventId: string,
+  input: CalendarEventInput
+): Promise<void> {
+  const path = `calendarEvents/${eventId}`;
+  const title = input.title.trim().slice(0, LIMITS.ACTION_TITLE_MAX);
+  if (!title) throw new Error('Event title is required.');
+  const date = LIMITS.DATE_PATTERN.test(input.date) ? input.date : getTodayISO();
+  const time = LIMITS.TIME_PATTERN.test(input.time) ? input.time : '10:00';
 
   try {
-    await meetingsBatch.commit();
-
-    const childBatch = writeBatch(db);
-    const seedActions: Array<Omit<ActionItem, 'id' | 'createdAt' | 'updatedAt'>> = [
-      {
-        ownerId: uid,
-        ownerEmail: normEmail,
-        meetingId: m1Ref.id,
-        meetingTitle: 'Q1 Executive Roadmap & Clinical Capacity Sync',
-        tier: 'C-Team Executive',
-        title: 'Publish finalized Q1 engineering capacity brief',
-        description: 'Align sprint allocation across platform, curriculum, and partner integrations.',
-        assignee: userShort,
-        assignedEmails: sanitizeEmails([normEmail, 'elena.vance@studymedic.com', 'marcus.chen@studymedic.com']),
-        taggedEmails: sanitizeEmails(['elena.vance@studymedic.com']),
-        isCollective: true,
-        dueDate: addDaysISO(today, 1),
-        priority: 'High',
-        status: 'In Progress',
-      },
-      {
-        ownerId: uid,
-        ownerEmail: 'priya.patel@studymedic.com',
-        meetingId: m1Ref.id,
-        meetingTitle: 'Q1 Executive Roadmap & Clinical Capacity Sync',
-        tier: 'Leadership & Managers',
-        title: 'Deliver finalized student onboarding Figma specs',
-        description: 'Include mobile breakpoints and accessibility annotations for engineering handoff.',
-        assignee: 'Priya Patel',
-        assignedEmails: sanitizeEmails([normEmail, 'priya.patel@studymedic.com', 'marcus.chen@studymedic.com']),
-        taggedEmails: sanitizeEmails(['marcus.chen@studymedic.com']),
-        isCollective: true,
-        dueDate: addDaysISO(today, 3),
-        priority: 'Medium',
-        status: 'Under Review',
-      },
-      {
-        ownerId: uid,
-        ownerEmail: 'marcus.chen@studymedic.com',
-        meetingId: m3Ref.id,
-        meetingTitle: 'Hospital Partner — Annual SLA & Renewal Review',
-        tier: 'Leadership & Managers',
-        title: 'Export 90-day uptime compliance report',
-        description: 'Prepare PDF summary for hospital IT governance review.',
-        assignee: 'Marcus Chen',
-        assignedEmails: sanitizeEmails([normEmail, 'marcus.chen@studymedic.com']),
-        taggedEmails: [],
-        isCollective: true,
-        dueDate: today,
-        priority: 'High',
-        status: 'To Do / Not Started',
-      },
-      {
-        ownerId: uid,
-        ownerEmail: 'elena.vance@studymedic.com',
-        meetingId: m4Ref.id,
-        meetingTitle: '1:1 Leadership Check-in — Dr. Elena Vance',
-        tier: 'C-Team Executive',
-        title: 'Share calibrated faculty interview rubric',
-        description: 'Distribute final scoring sheet to department heads.',
-        assignee: 'Dr. Elena Vance',
-        assignedEmails: sanitizeEmails([normEmail, 'elena.vance@studymedic.com']),
-        taggedEmails: [],
-        isCollective: false,
-        dueDate: addDaysISO(today, 4),
-        priority: 'Medium',
-        status: 'Completed',
-      },
-    ];
-
-    for (const act of seedActions) {
-      childBatch.set(doc(collection(db, 'actionItems')), {
-        ...act,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    const seedDecisions: Array<Omit<Decision, 'id' | 'createdAt' | 'updatedAt'>> = [
-      {
-        ownerId: uid,
-        meetingId: m1Ref.id,
-        meetingTitle: 'Q1 Executive Roadmap & Clinical Capacity Sync',
-        assignedEmails: sanitizeEmails([
-          normEmail,
-          'elena.vance@studymedic.com',
-          'marcus.chen@studymedic.com',
-          'priya.patel@studymedic.com',
-        ]),
-        summary: 'Prioritize automated student onboarding over third-party CRM sync in Q1',
-        rationale: 'Activation drop-off occurs primarily during initial workspace setup; CRM sync follows in Q2.',
-        decidedBy: 'C-Team & Engineering Leads',
-        decidedDate: addDaysISO(today, -2),
-        impact: 'High',
-      },
-      {
-        ownerId: uid,
-        meetingId: m4Ref.id,
-        meetingTitle: '1:1 Leadership Check-in — Dr. Elena Vance',
-        assignedEmails: sanitizeEmails([normEmail, 'elena.vance@studymedic.com']),
-        summary: 'Adopt weekly rotating mentor shadow pairing for new academic coordinators',
-        rationale: 'Shortens ramp-up time and standardizes partner escalation quality.',
-        decidedBy: 'Dr. Elena Vance',
-        decidedDate: addDaysISO(today, -1),
-        impact: 'Medium',
-      },
-    ];
-
-    for (const dec of seedDecisions) {
-      childBatch.set(doc(collection(db, 'decisions')), {
-        ...dec,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    childBatch.update(doc(db, 'users', uid), {
-      seededDemo: true,
+    await updateDoc(doc(db, 'calendarEvents', eventId), {
+      title,
+      date,
+      time,
+      eventType: input.eventType,
+      notes: input.notes.trim().slice(0, LIMITS.ACTION_DESC_MAX),
+      assignedEmails: sanitizeEmails(input.assignedEmails),
       updatedAt: serverTimestamp(),
     });
-
-    await childBatch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'meetings/seed');
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCalendarEvent(eventId: string): Promise<void> {
+  const path = `calendarEvents/${eventId}`;
+  try {
+    await deleteDoc(doc(db, 'calendarEvents', eventId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ── Expenses Register ─────────────────────────────────────────────────────────
+
+export interface ExpenseInput {
+  title: string;
+  category: ExpenseCategory;
+  date: string;
+  amount: string;
+  status: ExpenseStatus;
+  notes: string;
+}
+
+export async function createExpenseItem(
+  uid: string,
+  ownerEmail: string,
+  input: ExpenseInput
+): Promise<string> {
+  const path = 'expenses';
+  const title = input.title.trim().slice(0, LIMITS.ACTION_TITLE_MAX);
+  if (!title) throw new Error('Expense description is required.');
+  const date = input.date && LIMITS.DATE_PATTERN.test(input.date) ? input.date : '';
+  const normOwner = ownerEmail.trim().toLowerCase().slice(0, LIMITS.EMAIL_MAX);
+
+  try {
+    const ref = await addDoc(collection(db, path), {
+      ownerId: uid,
+      ownerEmail: normOwner,
+      title,
+      category: input.category,
+      date,
+      amount: input.amount.trim().slice(0, LIMITS.EXPENSE_AMOUNT_MAX),
+      status: input.status,
+      notes: input.notes.trim().slice(0, LIMITS.ACTION_DESC_MAX),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateExpenseItem(
+  expenseId: string,
+  input: ExpenseInput
+): Promise<void> {
+  const path = `expenses/${expenseId}`;
+  const title = input.title.trim().slice(0, LIMITS.ACTION_TITLE_MAX);
+  if (!title) throw new Error('Expense description is required.');
+  const date = input.date && LIMITS.DATE_PATTERN.test(input.date) ? input.date : '';
+
+  try {
+    await updateDoc(doc(db, 'expenses', expenseId), {
+      title,
+      category: input.category,
+      date,
+      amount: input.amount.trim().slice(0, LIMITS.EXPENSE_AMOUNT_MAX),
+      status: input.status,
+      notes: input.notes.trim().slice(0, LIMITS.ACTION_DESC_MAX),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteExpenseItem(expenseId: string): Promise<void> {
+  const path = `expenses/${expenseId}`;
+  try {
+    await deleteDoc(doc(db, 'expenses', expenseId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ── Department Pulse ──────────────────────────────────────────────────────────
+
+export async function createDepartmentPulse(
+  uid: string,
+  name: string,
+  coverage: number
+): Promise<string> {
+  const path = 'departmentPulse';
+  const cleanName = name.trim().slice(0, LIMITS.DEPARTMENT_MAX);
+  if (!cleanName) throw new Error('Department name is required.');
+  try {
+    const ref = await addDoc(collection(db, path), {
+      ownerId: uid,
+      name: cleanName,
+      coverage: clampInt(coverage, 0, 100),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateDepartmentPulse(
+  pulseId: string,
+  name: string,
+  coverage: number
+): Promise<void> {
+  const path = `departmentPulse/${pulseId}`;
+  const cleanName = name.trim().slice(0, LIMITS.DEPARTMENT_MAX);
+  if (!cleanName) throw new Error('Department name is required.');
+  try {
+    await updateDoc(doc(db, 'departmentPulse', pulseId), {
+      name: cleanName,
+      coverage: clampInt(coverage, 0, 100),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteDepartmentPulse(pulseId: string): Promise<void> {
+  const path = `departmentPulse/${pulseId}`;
+  try {
+    await deleteDoc(doc(db, 'departmentPulse', pulseId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ── Stakeholders Directory ────────────────────────────────────────────────────
+
+export interface StakeholderInput {
+  name: string;
+  role: string;
+  department: string;
+  email: string;
+  phone: string;
+  notes: string;
+}
+
+export async function createStakeholder(
+  uid: string,
+  input: StakeholderInput
+): Promise<string> {
+  const path = 'stakeholders';
+  const name = input.name.trim().slice(0, LIMITS.STAKEHOLDER_NAME_MAX);
+  if (!name) throw new Error('Stakeholder name is required.');
+  try {
+    const ref = await addDoc(collection(db, path), {
+      ownerId: uid,
+      name,
+      role: input.role.trim().slice(0, LIMITS.STAKEHOLDER_ROLE_MAX),
+      department: input.department.trim().slice(0, LIMITS.DEPARTMENT_MAX),
+      email: input.email.trim().toLowerCase().slice(0, LIMITS.EMAIL_MAX),
+      phone: input.phone.trim().slice(0, LIMITS.STAKEHOLDER_PHONE_MAX),
+      notes: input.notes.trim().slice(0, LIMITS.ACTION_DESC_MAX),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateStakeholder(
+  stakeholderId: string,
+  input: StakeholderInput
+): Promise<void> {
+  const path = `stakeholders/${stakeholderId}`;
+  const name = input.name.trim().slice(0, LIMITS.STAKEHOLDER_NAME_MAX);
+  if (!name) throw new Error('Stakeholder name is required.');
+  try {
+    await updateDoc(doc(db, 'stakeholders', stakeholderId), {
+      name,
+      role: input.role.trim().slice(0, LIMITS.STAKEHOLDER_ROLE_MAX),
+      department: input.department.trim().slice(0, LIMITS.DEPARTMENT_MAX),
+      email: input.email.trim().toLowerCase().slice(0, LIMITS.EMAIL_MAX),
+      phone: input.phone.trim().slice(0, LIMITS.STAKEHOLDER_PHONE_MAX),
+      notes: input.notes.trim().slice(0, LIMITS.ACTION_DESC_MAX),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteStakeholder(stakeholderId: string): Promise<void> {
+  const path = `stakeholders/${stakeholderId}`;
+  try {
+    await deleteDoc(doc(db, 'stakeholders', stakeholderId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ── Workspace JSON Backup Restore ─────────────────────────────────────────────
+
+export interface WorkspaceBackupPayload {
+  exportedAt?: string;
+  meetings?: Array<Partial<Meeting> & { wordData?: string }>;
+  actionItems?: Array<Partial<ActionItem>>;
+  tasks?: Array<Partial<ActionItem> & { due?: string; owner?: string; notes?: string }>;
+  calendarEvents?: Array<Partial<CalendarEvent>>;
+  events?: Array<Partial<CalendarEvent> & { type?: CalendarEventType }>;
+  expenses?: Array<Partial<ExpenseItem>>;
+  departmentPulse?: Array<Partial<DepartmentPulse>>;
+  pulse?: Array<Partial<DepartmentPulse>>;
+  stakeholders?: Array<Partial<Stakeholder>>;
+  contacts?: Array<Partial<Stakeholder> & { displayName?: string }>;
+}
+
+export async function restoreWorkspaceBackup(
+  uid: string,
+  userEmail: string,
+  backup: WorkspaceBackupPayload
+): Promise<number> {
+  const normEmail = userEmail.trim().toLowerCase().slice(0, LIMITS.EMAIL_MAX);
+  let importedCount = 0;
+
+  try {
+    const meetingList = Array.isArray(backup.meetings) ? backup.meetings : [];
+    for (const m of meetingList.slice(0, 50)) {
+      if (!m.title) continue;
+      let wordKey = '';
+      let wordName = '';
+      if (m.wordData && m.wordName && isValidWordFilename(m.wordName)) {
+        try {
+          wordKey = await saveWordFileDataUrl(m.wordData);
+          wordName = m.wordName;
+        } catch {
+          wordKey = '';
+          wordName = '';
+        }
+      }
+      await createMeeting(uid, normEmail, {
+        title: String(m.title),
+        meetingType: m.meetingType || 'Planning',
+        tier: m.tier || 'Leadership & Managers',
+        status: m.status || 'Scheduled',
+        scheduledDate: m.scheduledDate || (m as { date?: string }).date || getTodayISO(),
+        scheduledTime: m.scheduledTime || (m as { time?: string }).time || '10:00',
+        durationMins: Number(m.durationMins) || 45,
+        actualDurationSecs: Number(m.actualDurationSecs) || 0,
+        location: String(m.location || ''),
+        attendees: Array.isArray(m.attendees) ? m.attendees : [],
+        assignedEmails: Array.isArray(m.assignedEmails) ? m.assignedEmails : [normEmail],
+        agenda: String(m.agenda || ''),
+        notes: String(m.notes || ''),
+        ...(wordKey && wordName ? { wordKey, wordName } : {}),
+      });
+      importedCount += 1;
+    }
+
+    const actionList = Array.isArray(backup.actionItems)
+      ? backup.actionItems
+      : Array.isArray(backup.tasks)
+        ? backup.tasks
+        : [];
+    for (const t of actionList.slice(0, 100)) {
+      if (!t.title) continue;
+      const legacy = t as Partial<ActionItem> & { due?: string; owner?: string; notes?: string };
+      await createActionItem(uid, {
+        meetingId: '',
+        meetingTitle: String(t.meetingTitle || ''),
+        tier: t.tier || 'Leadership & Managers',
+        title: String(t.title),
+        description: String(t.description || legacy.notes || ''),
+        assignee: String(t.assignee || legacy.owner || 'Team Member'),
+        ownerEmail: String(t.ownerEmail || normEmail),
+        assignedEmails: Array.isArray(t.assignedEmails) ? t.assignedEmails : [normEmail],
+        taggedEmails: Array.isArray(t.taggedEmails) ? t.taggedEmails : [],
+        isCollective: t.isCollective ?? true,
+        dueDate: String(t.dueDate || legacy.due || ''),
+        priority: (t.priority === 'High' || t.priority === 'Low' || t.priority === 'Medium'
+          ? t.priority
+          : 'Medium') as PriorityLevel,
+        status: t.status || 'To Do / Not Started',
+        followupDates: Array.isArray(t.followupDates) ? t.followupDates : [],
+      });
+      importedCount += 1;
+    }
+
+    const eventList = Array.isArray(backup.calendarEvents)
+      ? backup.calendarEvents
+      : Array.isArray(backup.events)
+        ? backup.events
+        : [];
+    for (const ev of eventList.slice(0, 100)) {
+      if (!ev.title) continue;
+      const legacyEv = ev as Partial<CalendarEvent> & { type?: CalendarEventType };
+      await createCalendarEvent(uid, normEmail, {
+        title: String(ev.title),
+        date: String(ev.date || getTodayISO()),
+        time: String(ev.time || '10:00'),
+        eventType: ev.eventType || legacyEv.type || 'Meeting',
+        notes: String(ev.notes || ''),
+        assignedEmails: Array.isArray(ev.assignedEmails) ? ev.assignedEmails : [normEmail],
+      });
+      importedCount += 1;
+    }
+
+    const expList = Array.isArray(backup.expenses) ? backup.expenses : [];
+    for (const ex of expList.slice(0, 100)) {
+      if (!ex.title) continue;
+      await createExpenseItem(uid, normEmail, {
+        title: String(ex.title),
+        category: ex.category || 'Office',
+        date: String(ex.date || ''),
+        amount: String(ex.amount ?? ''),
+        status: ex.status || 'Pending',
+        notes: String(ex.notes || ''),
+      });
+      importedCount += 1;
+    }
+
+    const pulseList = Array.isArray(backup.departmentPulse)
+      ? backup.departmentPulse
+      : Array.isArray(backup.pulse)
+        ? backup.pulse
+        : [];
+    for (const p of pulseList.slice(0, 30)) {
+      if (!p.name) continue;
+      await createDepartmentPulse(uid, String(p.name), Number(p.coverage) || 0);
+      importedCount += 1;
+    }
+
+    const stkList = Array.isArray(backup.stakeholders)
+      ? backup.stakeholders
+      : Array.isArray(backup.contacts)
+        ? backup.contacts
+        : [];
+    for (const s of stkList.slice(0, 100)) {
+      const legacyS = s as Partial<Stakeholder> & { displayName?: string };
+      const name = String(legacyS.displayName || s.name || '').trim();
+      if (!name) continue;
+      await createStakeholder(uid, {
+        name,
+        role: String(s.role || ''),
+        department: String(s.department || ''),
+        email: String(s.email || ''),
+        phone: String(s.phone || ''),
+        notes: String(s.notes || ''),
+      });
+      importedCount += 1;
+    }
+
+    return importedCount;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'backup/restore');
   }
 }

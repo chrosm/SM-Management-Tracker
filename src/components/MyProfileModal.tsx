@@ -72,21 +72,21 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#271c3b]/45 backdrop-blur-xs flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="my-profile-title"
     >
-      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-          <h2 id="my-profile-title" className="font-display text-base font-semibold text-slate-900">
+      <div className="bg-white border border-[#e9e3f3] rounded-[20px] shadow-2xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#e9e3f3] flex items-center justify-between">
+          <h2 id="my-profile-title" className="text-base font-bold text-[#271c3b]">
             My Profile
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+            className="w-8 h-8 flex items-center justify-center text-[#655b76] hover:text-[#271c3b] rounded-lg bg-[#f6f1ff] hover:bg-[#e5d9fa] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -94,21 +94,21 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({
 
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-5">
           {error && (
-            <div className="border border-red-200 bg-red-50 rounded-lg px-3.5 py-2.5 text-xs text-red-700">
+            <div className="border border-rose-200 bg-rose-50 rounded-xl px-3.5 py-2.5 text-xs text-rose-700 font-medium">
               {error}
             </div>
           )}
 
           {/* Avatar Preview & Color Selector */}
-          <div className="flex flex-wrap items-center gap-4 pb-4 border-b border-slate-100">
+          <div className="flex flex-wrap items-center gap-4 pb-4 border-b border-[#e9e3f3]">
             <div
-              className="w-14 h-14 rounded-xl flex items-center justify-center text-white font-display font-bold text-lg shrink-0"
+              className="w-14 h-14 rounded-2xl flex items-center justify-center text-white font-bold text-lg shrink-0"
               style={{ backgroundColor: avatarColor }}
             >
               {getInitials(fullName || directoryUser.fullName)}
             </div>
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-slate-700">Avatar Color</p>
+              <p className="text-xs font-semibold text-[#655b76]">Avatar Color</p>
               <div className="flex items-center gap-2">
                 {AVATAR_COLORS.map((c) => (
                   <button
@@ -116,8 +116,8 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({
                     type="button"
                     aria-label={`Select ${c.label} avatar color`}
                     onClick={() => setAvatarColor(c.hex)}
-                    className={`w-6 h-6 rounded-md transition-transform cursor-pointer ${
-                      avatarColor === c.hex ? 'ring-2 ring-offset-2 ring-slate-900 scale-105' : ''
+                    className={`w-6 h-6 rounded-lg transition-transform cursor-pointer ${
+                      avatarColor === c.hex ? 'ring-2 ring-offset-2 ring-[#6936dc] scale-105' : ''
                     }`}
                     style={{ backgroundColor: c.hex }}
                   />
@@ -128,7 +128,7 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="prof-name" className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label htmlFor="prof-name" className="block text-xs font-semibold text-[#655b76] mb-1.5">
                 Full Name
               </label>
               <input
@@ -138,12 +138,12 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({
                 maxLength={LIMITS.DISPLAY_NAME_MAX}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                className="w-full px-3.5 py-2 text-sm text-[#271c3b] bg-white border border-[#d9ceee] rounded-xl focus:outline-2 focus:outline-[#8851e0]"
               />
             </div>
 
             <div>
-              <label htmlFor="prof-designation" className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label htmlFor="prof-designation" className="block text-xs font-semibold text-[#655b76] mb-1.5">
                 Designation / Title
               </label>
               <input
@@ -153,14 +153,14 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({
                 value={designation}
                 onChange={(e) => setDesignation(e.target.value)}
                 placeholder="e.g. Academic Operations Lead"
-                className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                className="w-full px-3.5 py-2 text-sm text-[#271c3b] bg-white border border-[#d9ceee] rounded-xl focus:outline-2 focus:outline-[#8851e0]"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="prof-dept" className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label htmlFor="prof-dept" className="block text-xs font-semibold text-[#655b76] mb-1.5">
                 Department
               </label>
               <input
@@ -170,12 +170,12 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
                 placeholder="e.g. Curriculum & Operations"
-                className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                className="w-full px-3.5 py-2 text-sm text-[#271c3b] bg-white border border-[#d9ceee] rounded-xl focus:outline-2 focus:outline-[#8851e0]"
               />
             </div>
 
             <div>
-              <label htmlFor="prof-phone" className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label htmlFor="prof-phone" className="block text-xs font-semibold text-[#655b76] mb-1.5">
                 Phone / Slack Handle
               </label>
               <input
@@ -184,14 +184,14 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({
                 maxLength={LIMITS.PHONE_SLACK_MAX}
                 value={phoneOrSlack}
                 onChange={(e) => setPhoneOrSlack(e.target.value)}
-                placeholder="e.g. @elena.vance or +1 555-0192"
-                className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                placeholder="e.g. @name or +91 98765 43210"
+                className="w-full px-3.5 py-2 text-sm text-[#271c3b] bg-white border border-[#d9ceee] rounded-xl focus:outline-2 focus:outline-[#8851e0]"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="prof-email" className="block text-xs font-medium text-slate-700 mb-1.5">
+            <label htmlFor="prof-email" className="block text-xs font-semibold text-[#655b76] mb-1.5">
               Email Address
             </label>
             <input
@@ -201,59 +201,59 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({
               maxLength={LIMITS.EMAIL_MAX}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+              className="w-full px-3.5 py-2 text-sm text-[#271c3b] bg-white border border-[#d9ceee] rounded-xl focus:outline-2 focus:outline-[#8851e0]"
             />
           </div>
 
           {/* Read-Only Role & Assigned Access Permissions */}
-          <div className="border border-slate-200 bg-slate-50 rounded-xl p-4 space-y-3">
+          <div className="border border-[#e9e3f3] bg-[#faf7ff] rounded-2xl p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-                <Shield className="w-3.5 h-3.5 text-slate-500" />
+              <div className="flex items-center gap-2 text-xs font-bold text-[#271c3b]">
+                <Shield className="w-3.5 h-3.5 text-[#6936dc]" />
                 <span>Assigned Role &amp; Access Permissions</span>
               </div>
-              <span className="text-[11px] text-slate-500">Read-only (Admin managed)</span>
+              <span className="text-[11px] text-[#655b76]">Read-only (Admin managed)</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div className="bg-white border border-slate-200 rounded-lg p-2.5">
-                <p className="text-slate-500">Workspace Role</p>
-                <p className="mt-1 font-semibold text-slate-900">{directoryUser.role}</p>
+              <div className="bg-white border border-[#e9e3f3] rounded-xl p-2.5">
+                <p className="text-[#655b76]">Workspace Role</p>
+                <p className="mt-1 font-bold text-[#271c3b]">{directoryUser.role}</p>
               </div>
-              <div className="bg-white border border-slate-200 rounded-lg p-2.5">
-                <p className="text-slate-500">Create Meetings</p>
-                <p className={`mt-1 font-semibold ${directoryUser.canCreateMeetings ? 'text-emerald-700' : 'text-slate-600'}`}>
+              <div className="bg-white border border-[#e9e3f3] rounded-xl p-2.5">
+                <p className="text-[#655b76]">Create Meetings</p>
+                <p className={`mt-1 font-bold ${directoryUser.canCreateMeetings ? 'text-[#11654c]' : 'text-[#655b76]'}`}>
                   {directoryUser.canCreateMeetings ? 'Allowed' : 'Restricted'}
                 </p>
               </div>
-              <div className="bg-white border border-slate-200 rounded-lg p-2.5">
-                <p className="text-slate-500">C-Team Confidential</p>
-                <p className={`mt-1 font-semibold ${directoryUser.canViewCTeamConfidential ? 'text-blue-700' : 'text-slate-600'}`}>
+              <div className="bg-white border border-[#e9e3f3] rounded-xl p-2.5">
+                <p className="text-[#655b76]">C-Team Confidential</p>
+                <p className={`mt-1 font-bold ${directoryUser.canViewCTeamConfidential ? 'text-[#5b2cd1]' : 'text-[#655b76]'}`}>
                   {directoryUser.canViewCTeamConfidential ? 'Authorized' : 'No Access'}
                 </p>
               </div>
             </div>
 
             {directoryUser.assignedDirectReports.length > 0 && (
-              <div className="text-xs text-slate-600">
-                <span className="font-medium text-slate-700">Assigned Direct Reports: </span>
+              <div className="text-xs text-[#655b76]">
+                <span className="font-semibold text-[#271c3b]">Assigned Direct Reports: </span>
                 <span>{directoryUser.assignedDirectReports.join(', ')}</span>
               </div>
             )}
           </div>
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-3">
+          <div className="pt-3 border-t border-[#e9e3f3] flex items-center justify-end gap-3">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-[#5b4c72] bg-[#f6f1ff] hover:bg-[#e5d9fa] rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-4 py-2 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#6936dc] hover:bg-[#5728c4] disabled:opacity-60 rounded-xl shadow-[0_6px_16px_rgba(105,54,220,0.28)] transition-colors cursor-pointer"
             >
               {saving ? 'Saving...' : 'Save Profile'}
             </button>

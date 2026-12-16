@@ -27,74 +27,84 @@ export const AuthGate: React.FC<AuthGateProps> = ({ loading }) => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
-        <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-8 space-y-4">
-          <div className="h-6 w-32 bg-slate-200 rounded animate-pulse" />
-          <div className="h-4 w-full bg-slate-100 rounded animate-pulse" />
-          <div className="h-4 w-3/4 bg-slate-100 rounded animate-pulse" />
-          <div className="h-11 w-full bg-slate-200 rounded-lg animate-pulse mt-6" />
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="w-full max-w-md cmd-card p-8 space-y-4">
+          <div className="h-6 w-32 bg-[#f0eaff] rounded animate-pulse" />
+          <div className="h-4 w-full bg-[#f6f1ff] rounded animate-pulse" />
+          <div className="h-4 w-3/4 bg-[#f6f1ff] rounded animate-pulse" />
+          <div className="h-11 w-full bg-[#e5d9ff] rounded-lg animate-pulse mt-6" />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-between">
-      <header className="w-full border-b border-slate-200 bg-white">
+    <div className="min-h-screen flex flex-col justify-between">
+      <header className="w-full border-b border-[#e9e3f3] bg-[#ffffffd9] backdrop-blur-md">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between gap-8">
-          <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
-            StudyMEDIC Management Tracker
-          </span>
-          <span className="text-xs text-slate-500 whitespace-nowrap shrink-0">
-            Meeting &amp; Decision Workspace
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#a7ffdb] text-[#252039] font-display font-extrabold text-base grid place-items-center shrink-0">
+              S
+            </div>
+            <div>
+              <span className="font-display text-base font-bold tracking-tight text-[#271c3b] whitespace-nowrap">
+                StudyMEDIC Management Tracker
+              </span>
+              <span className="block text-[10px] uppercase tracking-wider text-[#655b76]">
+                Command Centre
+              </span>
+            </div>
+          </div>
+          <span className="text-xs text-[#655b76] whitespace-nowrap shrink-0 hidden sm:inline">
+            Executive Office &amp; Team Operations
           </span>
         </div>
       </header>
 
       <main className="flex-1 flex items-center justify-center px-6 py-12">
-        <div className="w-full max-w-xl bg-white border border-slate-200 rounded-xl p-8 sm:p-10">
-          <p className="text-xs font-medium text-blue-700 tracking-wide">
-            Structured Meeting Tracker
+        <div className="w-full max-w-xl cmd-card p-8 sm:p-10">
+          <p className="text-[10px] font-bold uppercase tracking-[1.45px] text-[#6031c2]">
+            Executive Command Centre
           </p>
-          <h1 className="mt-2 font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 [text-wrap:balance]">
-            Keep every meeting, decision, and follow-up in one place
+          <h1 className="mt-2 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#271c3b] [text-wrap:balance]">
+            Keep every meeting, decision, calendar item, and follow-up in one place
           </h1>
-          <p className="mt-3 text-sm sm:text-base text-slate-600 leading-relaxed">
-            Run timed sessions, capture structured minutes, assign owners to action items, and maintain an auditable log of team decisions across your calendar.
+          <p className="mt-3 text-sm text-[#655b76] leading-relaxed">
+            Manage C-Team confidential notes, shared Kanban tasks with @mentions, Word minutes attachments, year calendar commitments, stakeholders, and expense claims under assignment-based access control.
           </p>
 
-          <div className="mt-8 border-t border-slate-100 pt-6 grid grid-cols-1 sm:grid-cols-3 gap-5">
-            <div>
-              <div className="flex items-center gap-2 text-slate-900 font-medium text-sm">
-                <CalendarDays className="w-4 h-4 text-slate-500 shrink-0" />
-                <span>Agendas &amp; Timer</span>
+          <div className="mt-8 border-t border-[#e9e3f3] pt-6 grid grid-cols-1 sm:grid-cols-3 gap-5">
+            <div className="rounded-xl p-3 bg-[#f6f1ff]/70 border border-[#e9e3f3]">
+              <div className="flex items-center gap-2 text-[#4b2395] font-semibold text-xs">
+                <CalendarDays className="w-4 h-4 shrink-0" />
+                <span>Minutes &amp; Calendar</span>
               </div>
-              <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-                Track planned vs. actual meeting length with live session notes.
+              <p className="mt-1.5 text-[11px] text-[#655b76] leading-relaxed">
+                Google Calendar links, Word minutes files, and 12-month schedule view.
               </p>
             </div>
-            <div>
-              <div className="flex items-center gap-2 text-slate-900 font-medium text-sm">
-                <CheckSquare className="w-4 h-4 text-slate-500 shrink-0" />
-                <span>Action Items</span>
+            <div className="rounded-xl p-3 bg-[#c5f6e7]/40 border border-[#e9e3f3]">
+              <div className="flex items-center gap-2 text-[#065c48] font-semibold text-xs">
+                <CheckSquare className="w-4 h-4 shrink-0" />
+                <span>Collective Board</span>
               </div>
-              <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-                Assign owners, priorities, and due dates linked to source meetings.
+              <p className="mt-1.5 text-[11px] text-[#655b76] leading-relaxed">
+                Kanban &amp; List views with @mentions, follow-up dates, and threaded activity.
               </p>
             </div>
-            <div>
-              <div className="flex items-center gap-2 text-slate-900 font-medium text-sm">
-                <FileText className="w-4 h-4 text-slate-500 shrink-0" />
-                <span>Decision Log</span>
+            <div className="rounded-xl p-3 bg-[#ffd9ec]/40 border border-[#e9e3f3]">
+              <div className="flex items-center gap-2 text-[#892154] font-semibold text-xs">
+                <FileText className="w-4 h-4 shrink-0" />
+                <span>Executive Desk</span>
               </div>
-              <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-                Record rationale and impact so settled choices stay searchable.
+              <p className="mt-1.5 text-[11px] text-[#655b76] leading-relaxed">
+                Department pulse, stakeholders, expense register, and AI prompt builder.
               </p>
             </div>
           </div>
 
           {errorMsg && (
-            <div className="mt-6 border border-red-200 bg-red-50 rounded-lg px-4 py-3 text-xs text-red-700">
+            <div className="mt-6 border border-[#ffd9ec] bg-[#fff0f5] rounded-lg px-4 py-3 text-xs text-[#892154]">
               {errorMsg}
             </div>
           )}
@@ -104,7 +114,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({ loading }) => {
               type="button"
               onClick={handleSignIn}
               disabled={signingIn}
-              className="w-full min-h-[44px] px-5 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full min-h-[44px] px-5 py-2.5 bg-[#6936dc] hover:bg-[#5123ba] disabled:opacity-60 text-white text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-[0_4px_12px_#6733d422] cursor-pointer"
             >
               <span>{signingIn ? 'Signing in...' : 'Continue with Google'}</span>
               {!signingIn && <ArrowRight className="w-4 h-4" />}
@@ -113,10 +123,10 @@ export const AuthGate: React.FC<AuthGateProps> = ({ loading }) => {
         </div>
       </main>
 
-      <footer className="w-full border-t border-slate-200 bg-white">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between text-xs text-slate-500">
+      <footer className="w-full border-t border-[#e9e3f3] bg-[#ffffffd9]">
+        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between text-xs text-[#655b76]">
           <span>StudyMEDIC Management Tracker</span>
-          <span>Private account-scoped records</span>
+          <span>Role &amp; Assignment-Scoped Workspace</span>
         </div>
       </footer>
     </div>

@@ -189,6 +189,14 @@
           "type": "string",
           "maxLength": 15000
         },
+        "wordKey": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "wordName": {
+          "type": "string",
+          "maxLength": 200
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -302,6 +310,9 @@
         "status": {
           "type": "string",
           "enum": ["To Do / Not Started", "In Progress", "Under Review", "Completed"]
+        },
+        "followupDates": {
+          "type": "array"
         },
         "createdAt": {
           "type": "string",
@@ -517,6 +528,213 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Scheduled executive commitment, deadline, reminder, or calendar event.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "time": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "eventType": {
+          "type": "string",
+          "enum": ["Meeting", "Deadline", "Reminder", "Event"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "assignedEmails": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerEmail",
+        "title",
+        "date",
+        "time",
+        "eventType",
+        "notes",
+        "assignedEmails",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExpenseItem": {
+      "title": "ExpenseItem",
+      "description": "Office expense or claim tracked for finance review.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Office", "Meeting", "Event", "Software", "Other"]
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+        },
+        "amount": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Submitted", "Approved", "Paid", "Rejected"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerEmail",
+        "title",
+        "category",
+        "date",
+        "amount",
+        "status",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DepartmentPulse": {
+      "title": "DepartmentPulse",
+      "description": "Department reporting coverage percentage for the overview pulse card.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "coverage": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "coverage", "createdAt", "updatedAt"]
+    },
+    "Stakeholder": {
+      "title": "Stakeholder",
+      "description": "Inline-editable executive stakeholder directory record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "department": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "role", "department", "email", "phone", "notes", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -551,6 +769,22 @@
     "/decisions/{decisionId}": {
       "schema": { "$ref": "#/entities/Decision" },
       "description": "Decisions logged in meetings."
+    },
+    "/calendarEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEvent" },
+      "description": "Calendar schedule commitments and deadlines."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseItem" },
+      "description": "Office expense claims and finance tracking register."
+    },
+    "/departmentPulse/{pulseId}": {
+      "schema": { "$ref": "#/entities/DepartmentPulse" },
+      "description": "Department update coverage percentages."
+    },
+    "/stakeholders/{stakeholderId}": {
+      "schema": { "$ref": "#/entities/Stakeholder" },
+      "description": "Stakeholders directory entries."
     }
   }
 }

@@ -11,5 +11,9 @@
    - Meetings, Decisions, Action Items, and Collective Board Tasks are restricted to `Admin`, the creator (`ownerId`), or users explicitly assigned (`assignedEmails` / `ownerEmail` / `taggedEmails`).
 4. **Notification Privacy**:
    - `/notifications` documents are strictly readable and updatable (`read` flag only) by the matching verified `recipientEmail`.
-5. **Temporal Integrity & Anti-Shadow Guards**:
+5. **Executive Command Centre Modules**:
+   - `/calendarEvents` and `/expenses` are scoped to Admin, owner (`ownerId`), or assigned users (`assignedEmails` / `ownerEmail`).
+   - `/departmentPulse` and `/stakeholders` are readable and editable by verified workspace members (`isWorkspaceMember()`), with `ownerId` immutability and creator/Admin delete guards.
+   - Word `.doc`/`.docx` minutes attachments remain local in browser IndexedDB (`ExecutiveMinutes`) keyed by `wordKey`, with only `wordKey` and `wordName` stored in Firestore.
+6. **Temporal Integrity & Anti-Shadow Guards**:
    - All `createdAt` / `updatedAt` fields require `request.time`, all documents enforce `keys().hasAll(...) && keys().hasOnly(...)`, and all arrays are size-bounded.
