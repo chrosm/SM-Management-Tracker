@@ -1,0 +1,357 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and workspace preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Verified email address of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "User display name."
+        },
+        "defaultDurationMins": {
+          "type": "integer",
+          "description": "Default duration in minutes for newly created meetings."
+        },
+        "seededDemo": {
+          "type": "boolean",
+          "description": "Whether sample workspace records have been loaded once."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "defaultDurationMins",
+        "seededDemo",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Meeting": {
+      "title": "Meeting",
+      "description": "A tracked meeting session with schedule, attendees, agenda, and notes.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who owns this meeting record."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Title of the meeting."
+        },
+        "meetingType": {
+          "type": "string",
+          "enum": [
+            "1:1",
+            "Team Sync",
+            "Client",
+            "Planning",
+            "Retrospective",
+            "Other"
+          ],
+          "description": "Category of the meeting."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Scheduled",
+            "In Progress",
+            "Completed",
+            "Cancelled"
+          ],
+          "description": "Lifecycle status of the meeting."
+        },
+        "scheduledDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "ISO calendar date (YYYY-MM-DD)."
+        },
+        "scheduledTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$",
+          "description": "24-hour start time (HH:MM)."
+        },
+        "durationMins": {
+          "type": "integer",
+          "description": "Planned meeting duration in minutes (1-480)."
+        },
+        "actualDurationSecs": {
+          "type": "integer",
+          "description": "Tracked elapsed duration in seconds (0-86400)."
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Room name or video call link."
+        },
+        "attendees": {
+          "type": "array",
+          "description": "Bounded list of up to 20 participant names."
+        },
+        "agenda": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Meeting agenda outline."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 15000,
+          "description": "Detailed meeting minutes and discussion notes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "meetingType",
+        "status",
+        "scheduledDate",
+        "scheduledTime",
+        "durationMins",
+        "actualDurationSecs",
+        "location",
+        "attendees",
+        "agenda",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActionItem": {
+      "title": "ActionItem",
+      "description": "A follow-up task assigned during or outside a meeting.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who owns this action item."
+        },
+        "meetingId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional parent meeting document ID, or empty string for standalone tasks."
+        },
+        "meetingTitle": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Denormalized title of the source meeting."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Clear description of the action item."
+        },
+        "assignee": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Person responsible for completing the action."
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+          "description": "Optional due date (YYYY-MM-DD) or empty string."
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "Low",
+            "Medium",
+            "High"
+          ],
+          "description": "Urgency level."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Open",
+            "In Progress",
+            "Done"
+          ],
+          "description": "Completion state."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "meetingId",
+        "meetingTitle",
+        "title",
+        "assignee",
+        "dueDate",
+        "priority",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Decision": {
+      "title": "Decision",
+      "description": "A formal decision recorded during a meeting.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who owns this decision record."
+        },
+        "meetingId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent meeting document ID."
+        },
+        "meetingTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Denormalized title of the source meeting."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Concise statement of what was decided."
+        },
+        "rationale": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Context and reasoning behind the decision."
+        },
+        "decidedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Decision maker or group."
+        },
+        "decidedDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Date of decision (YYYY-MM-DD)."
+        },
+        "impact": {
+          "type": "string",
+          "enum": [
+            "Low",
+            "Medium",
+            "High"
+          ],
+          "description": "Scope of impact."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "meetingId",
+        "meetingTitle",
+        "summary",
+        "rationale",
+        "decidedBy",
+        "decidedDate",
+        "impact",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private per-user profile and settings document."
+    },
+    "/meetings/{meetingId}": {
+      "schema": {
+        "$ref": "#/entities/Meeting"
+      },
+      "description": "Meetings owned by the authenticated user."
+    },
+    "/actionItems/{itemId}": {
+      "schema": {
+        "$ref": "#/entities/ActionItem"
+      },
+      "description": "Action items owned by the authenticated user."
+    },
+    "/decisions/{decisionId}": {
+      "schema": {
+        "$ref": "#/entities/Decision"
+      },
+      "description": "Decisions logged in meetings owned by the authenticated user."
+    }
+  }
+}

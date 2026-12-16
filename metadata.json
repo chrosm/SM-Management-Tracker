@@ -1,0 +1,6 @@
+{
+  "name": "Executive & Manager Meeting Minutes & Action Tracker",
+  "description": "Strict assignment-based RBAC meeting minutes, confidential executive notes, action item tracker, and role-filtered analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
