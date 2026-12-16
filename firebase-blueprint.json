@@ -2,45 +2,38 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Private user account profile and workspace preferences.",
+      "description": "Private authenticated user settings and preferences.",
       "type": "object",
       "properties": {
         "uid": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the user."
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "email": {
           "type": "string",
           "format": "email",
-          "maxLength": 254,
-          "description": "Verified email address of the user."
+          "maxLength": 254
         },
         "displayName": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 100,
-          "description": "User display name."
+          "maxLength": 100
         },
         "defaultDurationMins": {
-          "type": "integer",
-          "description": "Default duration in minutes for newly created meetings."
+          "type": "integer"
         },
         "seededDemo": {
-          "type": "boolean",
-          "description": "Whether sample workspace records have been loaded once."
+          "type": "boolean"
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp when profile was created."
+          "format": "date-time"
         },
         "updatedAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp when profile was last updated."
+          "format": "date-time"
         }
       },
       "required": [
@@ -53,102 +46,164 @@
         "updatedAt"
       ]
     },
+    "DirectoryUser": {
+      "title": "DirectoryUser",
+      "description": "Role-based user directory entry with assignment permissions and profile metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "role": {
+          "type": "string",
+          "enum": ["Admin", "C-Team", "Manager"]
+        },
+        "department": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "designation": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "phoneOrSlack": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "avatarColor": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "canCreateMeetings": {
+          "type": "boolean"
+        },
+        "canViewCTeamConfidential": {
+          "type": "boolean"
+        },
+        "assignedDirectReports": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "role",
+        "department",
+        "designation",
+        "phoneOrSlack",
+        "avatarColor",
+        "canCreateMeetings",
+        "canViewCTeamConfidential",
+        "assignedDirectReports",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "Meeting": {
       "title": "Meeting",
-      "description": "A tracked meeting session with schedule, attendees, agenda, and notes.",
+      "description": "Tracked meeting session with tier, assigned user emails, agenda, and general notes.",
       "type": "object",
       "properties": {
         "ownerId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "UID of the user who owns this meeting record."
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
         },
         "title": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 160,
-          "description": "Title of the meeting."
+          "maxLength": 160
         },
         "meetingType": {
           "type": "string",
-          "enum": [
-            "1:1",
-            "Team Sync",
-            "Client",
-            "Planning",
-            "Retrospective",
-            "Other"
-          ],
-          "description": "Category of the meeting."
+          "enum": ["1:1", "Team Sync", "Client", "Planning", "Retrospective", "Other"]
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["C-Team Executive", "Leadership & Managers", "Departmental"]
         },
         "status": {
           "type": "string",
-          "enum": [
-            "Scheduled",
-            "In Progress",
-            "Completed",
-            "Cancelled"
-          ],
-          "description": "Lifecycle status of the meeting."
+          "enum": ["Scheduled", "In Progress", "Completed", "Cancelled"]
         },
         "scheduledDate": {
           "type": "string",
           "minLength": 10,
           "maxLength": 10,
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "description": "ISO calendar date (YYYY-MM-DD)."
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
         },
         "scheduledTime": {
           "type": "string",
           "minLength": 5,
           "maxLength": 5,
-          "pattern": "^\\d{2}:\\d{2}$",
-          "description": "24-hour start time (HH:MM)."
+          "pattern": "^\\d{2}:\\d{2}$"
         },
         "durationMins": {
-          "type": "integer",
-          "description": "Planned meeting duration in minutes (1-480)."
+          "type": "integer"
         },
         "actualDurationSecs": {
-          "type": "integer",
-          "description": "Tracked elapsed duration in seconds (0-86400)."
+          "type": "integer"
         },
         "location": {
           "type": "string",
-          "maxLength": 240,
-          "description": "Room name or video call link."
+          "maxLength": 240
         },
         "attendees": {
-          "type": "array",
-          "description": "Bounded list of up to 20 participant names."
+          "type": "array"
+        },
+        "assignedEmails": {
+          "type": "array"
         },
         "agenda": {
           "type": "string",
-          "maxLength": 4000,
-          "description": "Meeting agenda outline."
+          "maxLength": 4000
         },
         "notes": {
           "type": "string",
-          "maxLength": 15000,
-          "description": "Detailed meeting minutes and discussion notes."
+          "maxLength": 15000
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of creation."
+          "format": "date-time"
         },
         "updatedAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of last update."
+          "format": "date-time"
         }
       },
       "required": [
         "ownerId",
+        "ownerEmail",
         "title",
         "meetingType",
+        "tier",
         "status",
         "scheduledDate",
         "scheduledTime",
@@ -156,88 +211,119 @@
         "actualDurationSecs",
         "location",
         "attendees",
+        "assignedEmails",
         "agenda",
         "notes",
         "createdAt",
         "updatedAt"
       ]
     },
+    "ConfidentialMeetingNotes": {
+      "title": "ConfidentialMeetingNotes",
+      "description": "Strictly isolated C-Team confidential notes for a meeting.",
+      "type": "object",
+      "properties": {
+        "confidentialNotes": {
+          "type": "string",
+          "maxLength": 15000
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["confidentialNotes", "updatedByEmail", "updatedAt"]
+    },
     "ActionItem": {
       "title": "ActionItem",
-      "description": "A follow-up task assigned during or outside a meeting.",
+      "description": "Action item or collective board task with assignment, stage, and @mentions.",
       "type": "object",
       "properties": {
         "ownerId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "UID of the user who owns this action item."
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "maxLength": 254
         },
         "meetingId": {
           "type": "string",
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]*$",
-          "description": "Optional parent meeting document ID, or empty string for standalone tasks."
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
         },
         "meetingTitle": {
           "type": "string",
-          "maxLength": 160,
-          "description": "Denormalized title of the source meeting."
+          "maxLength": 160
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["C-Team Executive", "Leadership & Managers", "Departmental"]
         },
         "title": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 200,
-          "description": "Clear description of the action item."
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
         },
         "assignee": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 100,
-          "description": "Person responsible for completing the action."
+          "maxLength": 100
+        },
+        "assignedEmails": {
+          "type": "array"
+        },
+        "taggedEmails": {
+          "type": "array"
+        },
+        "isCollective": {
+          "type": "boolean"
         },
         "dueDate": {
           "type": "string",
           "maxLength": 10,
-          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
-          "description": "Optional due date (YYYY-MM-DD) or empty string."
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
         },
         "priority": {
           "type": "string",
-          "enum": [
-            "Low",
-            "Medium",
-            "High"
-          ],
-          "description": "Urgency level."
+          "enum": ["Low", "Medium", "High"]
         },
         "status": {
           "type": "string",
-          "enum": [
-            "Open",
-            "In Progress",
-            "Done"
-          ],
-          "description": "Completion state."
+          "enum": ["To Do / Not Started", "In Progress", "Under Review", "Completed"]
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of creation."
+          "format": "date-time"
         },
         "updatedAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of last update."
+          "format": "date-time"
         }
       },
       "required": [
         "ownerId",
+        "ownerEmail",
         "meetingId",
         "meetingTitle",
+        "tier",
         "title",
+        "description",
         "assignee",
+        "assignedEmails",
+        "taggedEmails",
+        "isCollective",
         "dueDate",
         "priority",
         "status",
@@ -245,79 +331,184 @@
         "updatedAt"
       ]
     },
+    "TaskComment": {
+      "title": "TaskComment",
+      "description": "Threaded comment or status activity log on an action item.",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "authorEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "authorRole": {
+          "type": "string",
+          "enum": ["Admin", "C-Team", "Manager"]
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "mentions": {
+          "type": "array"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["comment", "status_change"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "authorUid",
+        "authorName",
+        "authorEmail",
+        "authorRole",
+        "body",
+        "mentions",
+        "type",
+        "createdAt"
+      ]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "@mention notification delivered to a tagged user.",
+      "type": "object",
+      "properties": {
+        "recipientEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "senderEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "taskId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "taskTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "recipientEmail",
+        "senderUid",
+        "senderName",
+        "senderEmail",
+        "taskId",
+        "taskTitle",
+        "message",
+        "read",
+        "createdAt"
+      ]
+    },
     "Decision": {
       "title": "Decision",
-      "description": "A formal decision recorded during a meeting.",
+      "description": "Formal decision recorded during a meeting.",
       "type": "object",
       "properties": {
         "ownerId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "UID of the user who owns this decision record."
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "meetingId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Parent meeting document ID."
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "meetingTitle": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 160,
-          "description": "Denormalized title of the source meeting."
+          "maxLength": 160
+        },
+        "assignedEmails": {
+          "type": "array"
         },
         "summary": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 500,
-          "description": "Concise statement of what was decided."
+          "maxLength": 500
         },
         "rationale": {
           "type": "string",
-          "maxLength": 2000,
-          "description": "Context and reasoning behind the decision."
+          "maxLength": 2000
         },
         "decidedBy": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 100,
-          "description": "Decision maker or group."
+          "maxLength": 100
         },
         "decidedDate": {
           "type": "string",
           "minLength": 10,
           "maxLength": 10,
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "description": "Date of decision (YYYY-MM-DD)."
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
         },
         "impact": {
           "type": "string",
-          "enum": [
-            "Low",
-            "Medium",
-            "High"
-          ],
-          "description": "Scope of impact."
+          "enum": ["Low", "Medium", "High"]
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of creation."
+          "format": "date-time"
         },
         "updatedAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of last update."
+          "format": "date-time"
         }
       },
       "required": [
         "ownerId",
         "meetingId",
         "meetingTitle",
+        "assignedEmails",
         "summary",
         "rationale",
         "decidedBy",
@@ -330,28 +521,36 @@
   },
   "firestore": {
     "/users/{userId}": {
-      "schema": {
-        "$ref": "#/entities/UserProfile"
-      },
-      "description": "Private per-user profile and settings document."
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private per-user preferences document."
+    },
+    "/directoryUsers/{memberId}": {
+      "schema": { "$ref": "#/entities/DirectoryUser" },
+      "description": "RBAC user directory entries keyed by sanitized lowercase email ID."
     },
     "/meetings/{meetingId}": {
-      "schema": {
-        "$ref": "#/entities/Meeting"
-      },
-      "description": "Meetings owned by the authenticated user."
+      "schema": { "$ref": "#/entities/Meeting" },
+      "description": "Meetings accessible by owner, assigned emails, C-Team (for executive tier), or Admin."
+    },
+    "/meetings/{meetingId}/confidential/notes": {
+      "schema": { "$ref": "#/entities/ConfidentialMeetingNotes" },
+      "description": "C-Team confidential notes subcollection restricted strictly to Admin and authorized C-Team viewers."
     },
     "/actionItems/{itemId}": {
-      "schema": {
-        "$ref": "#/entities/ActionItem"
-      },
-      "description": "Action items owned by the authenticated user."
+      "schema": { "$ref": "#/entities/ActionItem" },
+      "description": "Action items and collective board tasks."
+    },
+    "/actionItems/{itemId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/TaskComment" },
+      "description": "Threaded comments and status history for an action item."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "@mention alerts scoped strictly to recipientEmail."
     },
     "/decisions/{decisionId}": {
-      "schema": {
-        "$ref": "#/entities/Decision"
-      },
-      "description": "Decisions logged in meetings owned by the authenticated user."
+      "schema": { "$ref": "#/entities/Decision" },
+      "description": "Decisions logged in meetings."
     }
   }
 }

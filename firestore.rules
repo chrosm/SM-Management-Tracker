@@ -8,7 +8,7 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // ── Global Primitives ─────────────────────────────────────────────────────
+    // ── Global Primitives & RBAC Helpers ──────────────────────────────────────
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -29,6 +29,50 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function verifiedEmail() {
+      return isVerifiedUser() && request.auth.token.email is string
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    function myDirectoryDocId() {
+      return verifiedEmail().replace('[^a-z0-9_\\-]', '_');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && verifiedEmail() == 'chro@studymedic.com';
+    }
+
+    function hasDirectoryRecord() {
+      return isVerifiedUser() &&
+        myDirectoryDocId().size() >= 1 &&
+        exists(/databases/$(database)/documents/directoryUsers/$(myDirectoryDocId()));
+    }
+
+    function myDirectoryData() {
+      return get(/databases/$(database)/documents/directoryUsers/$(myDirectoryDocId())).data;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (hasDirectoryRecord() && myDirectoryData().role == 'Admin');
+    }
+
+    function isCTeam() {
+      return hasDirectoryRecord() && myDirectoryData().role == 'C-Team';
+    }
+
+    function canViewConfidential() {
+      return isAdmin() || (hasDirectoryRecord() && myDirectoryData().canViewCTeamConfidential == true);
+    }
+
+    function canCreateMeetings() {
+      return isAdmin() || !hasDirectoryRecord() || myDirectoryData().canCreateMeetings == true;
+    }
+
+    function isWorkspaceMember() {
+      return isAdmin() || hasDirectoryRecord();
+    }
+
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
@@ -45,7 +89,13 @@ service cloud.firestore {
       return val is string && val.size() == 5 && val.matches('^\\d{2}:\\d{2}$');
     }
 
-    // ── Entity Validation Blueprints (Anti-Update-Gap) ────────────────────────
+    function isBoundedStringList(arr, maxItems, maxItemLen) {
+      return arr is list &&
+        arr.size() <= maxItems &&
+        (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= maxItemLen));
+    }
+
+    // ── Validation Blueprints (Anti-Update-Gap) ───────────────────────────────
     function isValidUserProfile(data) {
       return data.keys().hasAll([
         'uid', 'email', 'displayName', 'defaultDurationMins', 'seededDemo', 'createdAt', 'updatedAt'
@@ -69,23 +119,65 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidDirectoryUser(data) {
+      return data.keys().hasAll([
+        'uid', 'fullName', 'email', 'role', 'department', 'designation',
+        'phoneOrSlack', 'avatarColor', 'canCreateMeetings', 'canViewCTeamConfidential',
+        'assignedDirectReports', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'fullName', 'email', 'role', 'department', 'designation',
+        'phoneOrSlack', 'avatarColor', 'canCreateMeetings', 'canViewCTeamConfidential',
+        'assignedDirectReports', 'createdAt', 'updatedAt'
+      ]) &&
+      data.uid is string &&
+      data.uid.size() <= 128 &&
+      data.uid.matches('^[a-zA-Z0-9_\\-]*$') &&
+      data.fullName is string &&
+      data.fullName.size() >= 1 &&
+      data.fullName.size() <= 100 &&
+      data.email is string &&
+      data.email.size() >= 3 &&
+      data.email.size() <= 254 &&
+      data.role in ['Admin', 'C-Team', 'Manager'] &&
+      data.department is string &&
+      data.department.size() <= 100 &&
+      data.designation is string &&
+      data.designation.size() <= 100 &&
+      data.phoneOrSlack is string &&
+      data.phoneOrSlack.size() <= 100 &&
+      data.avatarColor is string &&
+      data.avatarColor.size() >= 1 &&
+      data.avatarColor.size() <= 20 &&
+      data.canCreateMeetings is bool &&
+      data.canViewCTeamConfidential is bool &&
+      isBoundedStringList(data.assignedDirectReports, 50, 254) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
     function isValidMeeting(data) {
       return data.keys().hasAll([
-        'ownerId', 'title', 'meetingType', 'status', 'scheduledDate', 'scheduledTime',
-        'durationMins', 'actualDurationSecs', 'location', 'attendees', 'agenda', 'notes',
+        'ownerId', 'ownerEmail', 'title', 'meetingType', 'tier', 'status',
+        'scheduledDate', 'scheduledTime', 'durationMins', 'actualDurationSecs',
+        'location', 'attendees', 'assignedEmails', 'agenda', 'notes',
         'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
-        'ownerId', 'title', 'meetingType', 'status', 'scheduledDate', 'scheduledTime',
-        'durationMins', 'actualDurationSecs', 'location', 'attendees', 'agenda', 'notes',
+        'ownerId', 'ownerEmail', 'title', 'meetingType', 'tier', 'status',
+        'scheduledDate', 'scheduledTime', 'durationMins', 'actualDurationSecs',
+        'location', 'attendees', 'assignedEmails', 'agenda', 'notes',
         'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.ownerId) &&
-      data.ownerId == request.auth.uid &&
+      data.ownerEmail is string &&
+      data.ownerEmail.size() >= 3 &&
+      data.ownerEmail.size() <= 254 &&
       data.title is string &&
       data.title.size() >= 1 &&
       data.title.size() <= 160 &&
       data.meetingType in ['1:1', 'Team Sync', 'Client', 'Planning', 'Retrospective', 'Other'] &&
+      data.tier in ['C-Team Executive', 'Leadership & Managers', 'Departmental'] &&
       data.status in ['Scheduled', 'In Progress', 'Completed', 'Cancelled'] &&
       isValidDateString(data.scheduledDate) &&
       isValidTimeString(data.scheduledTime) &&
@@ -97,9 +189,8 @@ service cloud.firestore {
       data.actualDurationSecs <= 86400 &&
       data.location is string &&
       data.location.size() <= 240 &&
-      data.attendees is list &&
-      data.attendees.size() <= 20 &&
-      (data.attendees.size() == 0 || (data.attendees[0] is string && data.attendees[0].size() >= 1 && data.attendees[0].size() <= 100)) &&
+      isBoundedStringList(data.attendees, 20, 100) &&
+      isBoundedStringList(data.assignedEmails, 20, 254) &&
       data.agenda is string &&
       data.agenda.size() <= 4000 &&
       data.notes is string &&
@@ -108,42 +199,117 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidConfidentialNotes(data) {
+      return data.keys().hasAll(['confidentialNotes', 'updatedByEmail', 'updatedAt']) &&
+        data.keys().hasOnly(['confidentialNotes', 'updatedByEmail', 'updatedAt']) &&
+        data.confidentialNotes is string &&
+        data.confidentialNotes.size() <= 15000 &&
+        data.updatedByEmail is string &&
+        data.updatedByEmail.size() >= 3 &&
+        data.updatedByEmail.size() <= 254 &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidActionItem(data) {
       return data.keys().hasAll([
-        'ownerId', 'meetingId', 'meetingTitle', 'title', 'assignee',
-        'dueDate', 'priority', 'status', 'createdAt', 'updatedAt'
+        'ownerId', 'ownerEmail', 'meetingId', 'meetingTitle', 'tier',
+        'title', 'description', 'assignee', 'assignedEmails', 'taggedEmails',
+        'isCollective', 'dueDate', 'priority', 'status', 'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
-        'ownerId', 'meetingId', 'meetingTitle', 'title', 'assignee',
-        'dueDate', 'priority', 'status', 'createdAt', 'updatedAt'
+        'ownerId', 'ownerEmail', 'meetingId', 'meetingTitle', 'tier',
+        'title', 'description', 'assignee', 'assignedEmails', 'taggedEmails',
+        'isCollective', 'dueDate', 'priority', 'status', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.ownerId) &&
-      data.ownerId == request.auth.uid &&
+      data.ownerEmail is string &&
+      data.ownerEmail.size() <= 254 &&
       data.meetingId is string &&
       data.meetingId.size() <= 128 &&
       data.meetingId.matches('^[a-zA-Z0-9_\\-]*$') &&
       data.meetingTitle is string &&
       data.meetingTitle.size() <= 160 &&
+      data.tier in ['C-Team Executive', 'Leadership & Managers', 'Departmental'] &&
       data.title is string &&
       data.title.size() >= 1 &&
       data.title.size() <= 200 &&
+      data.description is string &&
+      data.description.size() <= 2000 &&
       data.assignee is string &&
       data.assignee.size() >= 1 &&
       data.assignee.size() <= 100 &&
+      isBoundedStringList(data.assignedEmails, 20, 254) &&
+      isBoundedStringList(data.taggedEmails, 20, 254) &&
+      data.isCollective is bool &&
       isValidOptionalDateString(data.dueDate) &&
       data.priority in ['Low', 'Medium', 'High'] &&
-      data.status in ['Open', 'In Progress', 'Done'] &&
+      data.status in ['To Do / Not Started', 'In Progress', 'Under Review', 'Completed'] &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
 
+    function isValidTaskComment(data) {
+      return data.keys().hasAll([
+        'authorUid', 'authorName', 'authorEmail', 'authorRole', 'body', 'mentions', 'type', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'authorUid', 'authorName', 'authorEmail', 'authorRole', 'body', 'mentions', 'type', 'createdAt'
+      ]) &&
+      isValidId(data.authorUid) &&
+      data.authorUid == request.auth.uid &&
+      data.authorName is string &&
+      data.authorName.size() >= 1 &&
+      data.authorName.size() <= 100 &&
+      data.authorEmail is string &&
+      data.authorEmail.size() >= 3 &&
+      data.authorEmail.size() <= 254 &&
+      data.authorRole in ['Admin', 'C-Team', 'Manager'] &&
+      data.body is string &&
+      data.body.size() >= 1 &&
+      data.body.size() <= 2000 &&
+      isBoundedStringList(data.mentions, 20, 254) &&
+      data.type in ['comment', 'status_change'] &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+        'recipientEmail', 'senderUid', 'senderName', 'senderEmail',
+        'taskId', 'taskTitle', 'message', 'read', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'recipientEmail', 'senderUid', 'senderName', 'senderEmail',
+        'taskId', 'taskTitle', 'message', 'read', 'createdAt'
+      ]) &&
+      data.recipientEmail is string &&
+      data.recipientEmail.size() >= 3 &&
+      data.recipientEmail.size() <= 254 &&
+      isValidId(data.senderUid) &&
+      data.senderUid == request.auth.uid &&
+      data.senderName is string &&
+      data.senderName.size() >= 1 &&
+      data.senderName.size() <= 100 &&
+      data.senderEmail is string &&
+      data.senderEmail.size() >= 3 &&
+      data.senderEmail.size() <= 254 &&
+      isValidId(data.taskId) &&
+      data.taskTitle is string &&
+      data.taskTitle.size() >= 1 &&
+      data.taskTitle.size() <= 200 &&
+      data.message is string &&
+      data.message.size() >= 1 &&
+      data.message.size() <= 500 &&
+      data.read is bool &&
+      data.createdAt is timestamp;
+    }
+
     function isValidDecision(data) {
       return data.keys().hasAll([
-        'ownerId', 'meetingId', 'meetingTitle', 'summary', 'rationale',
+        'ownerId', 'meetingId', 'meetingTitle', 'assignedEmails', 'summary', 'rationale',
         'decidedBy', 'decidedDate', 'impact', 'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
-        'ownerId', 'meetingId', 'meetingTitle', 'summary', 'rationale',
+        'ownerId', 'meetingId', 'meetingTitle', 'assignedEmails', 'summary', 'rationale',
         'decidedBy', 'decidedDate', 'impact', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.ownerId) &&
@@ -152,6 +318,7 @@ service cloud.firestore {
       data.meetingTitle is string &&
       data.meetingTitle.size() >= 1 &&
       data.meetingTitle.size() <= 160 &&
+      isBoundedStringList(data.assignedEmails, 20, 254) &&
       data.summary is string &&
       data.summary.size() >= 1 &&
       data.summary.size() <= 500 &&
@@ -166,15 +333,32 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
-    function ownsMeeting(meetingId) {
-      return isValidId(meetingId) &&
-        exists(/databases/$(database)/documents/meetings/$(meetingId)) &&
-        get(/databases/$(database)/documents/meetings/$(meetingId)).data.ownerId == request.auth.uid;
+    function canAccessMeetingData(data) {
+      return isAdmin() ||
+        data.ownerId == request.auth.uid ||
+        (isVerifiedUser() && verifiedEmail() in data.assignedEmails) ||
+        (data.tier == 'C-Team Executive' && isCTeam());
     }
 
-    // ── /users/{userId} (PII Isolated, Get/Create/Update by Owner Only) ──────
+    function canAccessActionData(data) {
+      return isAdmin() ||
+        data.ownerId == request.auth.uid ||
+        (isVerifiedUser() && (
+          data.ownerEmail == verifiedEmail() ||
+          verifiedEmail() in data.assignedEmails ||
+          verifiedEmail() in data.taggedEmails
+        ));
+    }
+
+    function ownsOrAssignedMeeting(meetingId) {
+      return isValidId(meetingId) &&
+        exists(/databases/$(database)/documents/meetings/$(meetingId)) &&
+        canAccessMeetingData(get(/databases/$(database)/documents/meetings/$(meetingId)).data);
+    }
+
+    // ── /users/{userId} ───────────────────────────────────────────────────────
     match /users/{userId} {
-      allow get: if isValidId(userId) && isOwner(userId);
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if false;
       allow create: if isValidId(userId) &&
         isVerifiedUser() &&
@@ -196,83 +380,190 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ── /directoryUsers/{memberId} ────────────────────────────────────────────
+    match /directoryUsers/{memberId} {
+      allow get: if isValidId(memberId) && (isAdmin() || (isVerifiedUser() && memberId == myDirectoryDocId()) || isWorkspaceMember());
+      allow list: if isAdmin() || (isVerifiedUser() && existing().email == verifiedEmail()) || isWorkspaceMember();
+      allow create: if isValidId(memberId) &&
+        isVerifiedUser() &&
+        isValidDirectoryUser(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            memberId == myDirectoryDocId() &&
+            incoming().email.lower() == verifiedEmail() &&
+            incoming().uid == request.auth.uid &&
+            incoming().role == 'Manager' &&
+            incoming().canViewCTeamConfidential == false
+          )
+        );
+      allow update: if isValidId(memberId) &&
+        isVerifiedUser() &&
+        isValidDirectoryUser(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'uid', 'fullName', 'email', 'role', 'department', 'designation',
+              'phoneOrSlack', 'avatarColor', 'canCreateMeetings', 'canViewCTeamConfidential',
+              'assignedDirectReports', 'updatedAt'
+            ])
+          ) ||
+          (
+            (memberId == myDirectoryDocId() || existing().email == verifiedEmail()) &&
+            incoming().role == existing().role &&
+            incoming().canCreateMeetings == existing().canCreateMeetings &&
+            incoming().canViewCTeamConfidential == existing().canViewCTeamConfidential &&
+            incoming().assignedDirectReports == existing().assignedDirectReports &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'uid', 'fullName', 'designation', 'department', 'email', 'phoneOrSlack', 'avatarColor', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(memberId) && isAdmin();
+    }
+
     // ── /meetings/{meetingId} ─────────────────────────────────────────────────
     match /meetings/{meetingId} {
-      allow get: if isValidId(meetingId) && isSignedIn() && existing().ownerId == request.auth.uid;
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow get: if isValidId(meetingId) && isSignedIn() && canAccessMeetingData(existing());
+      allow list: if isSignedIn() && canAccessMeetingData(existing());
       allow create: if isValidId(meetingId) &&
         isVerifiedUser() &&
+        canCreateMeetings() &&
         isValidMeeting(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isValidId(meetingId) &&
         isVerifiedUser() &&
-        existing().ownerId == request.auth.uid &&
+        canAccessMeetingData(existing()) &&
         existing().status != 'Cancelled' &&
         isValidMeeting(incoming()) &&
         incoming().ownerId == existing().ownerId &&
+        incoming().ownerEmail == existing().ownerEmail &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
+          isAdmin() ||
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'actualDurationSecs', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['agenda', 'notes', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'title', 'meetingType', 'status', 'scheduledDate', 'scheduledTime',
-            'durationMins', 'actualDurationSecs', 'location', 'attendees', 'agenda', 'notes', 'updatedAt'
+            'title', 'meetingType', 'tier', 'status', 'scheduledDate', 'scheduledTime',
+            'durationMins', 'actualDurationSecs', 'location', 'attendees', 'assignedEmails',
+            'agenda', 'notes', 'updatedAt'
           ])
         );
-      allow delete: if isValidId(meetingId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow delete: if isValidId(meetingId) && isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+
+      // Strictly Isolated C-Team Confidential Notes Subcollection
+      match /confidential/notes {
+        allow get: if isValidId(meetingId) &&
+          isVerifiedUser() &&
+          canViewConfidential() &&
+          ownsOrAssignedMeeting(meetingId);
+        allow list: if false;
+        allow create, update: if isValidId(meetingId) &&
+          isVerifiedUser() &&
+          canViewConfidential() &&
+          ownsOrAssignedMeeting(meetingId) &&
+          isValidConfidentialNotes(incoming()) &&
+          incoming().updatedAt == request.time;
+        allow delete: if isValidId(meetingId) && isAdmin();
+      }
     }
 
     // ── /actionItems/{itemId} ─────────────────────────────────────────────────
     match /actionItems/{itemId} {
-      allow get: if isValidId(itemId) && isSignedIn() && existing().ownerId == request.auth.uid;
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow get: if isValidId(itemId) && isSignedIn() && canAccessActionData(existing());
+      allow list: if isSignedIn() && canAccessActionData(existing());
       allow create: if isValidId(itemId) &&
         isVerifiedUser() &&
         isValidActionItem(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        (incoming().meetingId == '' || ownsMeeting(incoming().meetingId));
+        (incoming().meetingId == '' || ownsOrAssignedMeeting(incoming().meetingId));
       allow update: if isValidId(itemId) &&
         isVerifiedUser() &&
-        existing().ownerId == request.auth.uid &&
+        canAccessActionData(existing()) &&
         isValidActionItem(incoming()) &&
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        (incoming().meetingId == '' || incoming().meetingId == existing().meetingId || ownsMeeting(incoming().meetingId)) &&
+        (incoming().meetingId == '' || incoming().meetingId == existing().meetingId || ownsOrAssignedMeeting(incoming().meetingId)) &&
         (
+          isAdmin() ||
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['taggedEmails', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'title', 'assignee', 'dueDate', 'priority', 'status', 'meetingId', 'meetingTitle', 'updatedAt'
+            'title', 'description', 'assignee', 'ownerEmail', 'assignedEmails', 'taggedEmails',
+            'isCollective', 'tier', 'dueDate', 'priority', 'status', 'meetingId', 'meetingTitle', 'updatedAt'
           ])
         );
-      allow delete: if isValidId(itemId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow delete: if isValidId(itemId) && isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+
+      // Threaded Comments & Status History Subcollection
+      match /comments/{commentId} {
+        allow get, list: if isValidId(itemId) &&
+          isSignedIn() &&
+          exists(/databases/$(database)/documents/actionItems/$(itemId)) &&
+          canAccessActionData(get(/databases/$(database)/documents/actionItems/$(itemId)).data);
+        allow create: if isValidId(itemId) &&
+          isValidId(commentId) &&
+          isVerifiedUser() &&
+          exists(/databases/$(database)/documents/actionItems/$(itemId)) &&
+          canAccessActionData(get(/databases/$(database)/documents/actionItems/$(itemId)).data) &&
+          isValidTaskComment(incoming()) &&
+          incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // ── /notifications/{notifId} ──────────────────────────────────────────────
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && isVerifiedUser() && existing().recipientEmail == verifiedEmail();
+      allow list: if isVerifiedUser() && existing().recipientEmail == verifiedEmail();
+      allow create: if isValidId(notifId) &&
+        isVerifiedUser() &&
+        isValidNotification(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(notifId) &&
+        isVerifiedUser() &&
+        existing().recipientEmail == verifiedEmail() &&
+        isValidNotification(incoming()) &&
+        incoming().recipientEmail == existing().recipientEmail &&
+        incoming().senderUid == existing().senderUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isValidId(notifId) && isVerifiedUser() && existing().recipientEmail == verifiedEmail();
     }
 
     // ── /decisions/{decisionId} ───────────────────────────────────────────────
     match /decisions/{decisionId} {
-      allow get: if isValidId(decisionId) && isSignedIn() && existing().ownerId == request.auth.uid;
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow get: if isValidId(decisionId) && isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid || (isVerifiedUser() && verifiedEmail() in existing().assignedEmails));
+      allow list: if isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid || (isVerifiedUser() && verifiedEmail() in existing().assignedEmails));
       allow create: if isValidId(decisionId) &&
         isVerifiedUser() &&
         isValidDecision(incoming()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        ownsMeeting(incoming().meetingId);
+        ownsOrAssignedMeeting(incoming().meetingId);
       allow update: if isValidId(decisionId) &&
         isVerifiedUser() &&
-        existing().ownerId == request.auth.uid &&
+        (isAdmin() || existing().ownerId == request.auth.uid) &&
         isValidDecision(incoming()) &&
         incoming().ownerId == existing().ownerId &&
         incoming().meetingId == existing().meetingId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'summary', 'rationale', 'decidedBy', 'decidedDate', 'impact', 'updatedAt'
+          'summary', 'rationale', 'decidedBy', 'decidedDate', 'impact', 'assignedEmails', 'updatedAt'
         ]);
-      allow delete: if isValidId(decisionId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow delete: if isValidId(decisionId) && isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
     }
   }
 }

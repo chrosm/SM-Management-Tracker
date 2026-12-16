@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Check, Plus, Sparkles } from 'lucide-react';
+import { CalendarPlus, Check, Plus, Sparkles } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -9,6 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { buildGoogleCalendarUrl } from '../lib/calendarUtils';
 import {
   addDaysISO,
   formatDurationMins,
@@ -27,11 +28,13 @@ interface OverviewViewProps {
   decisions: Decision[];
   seededDemo: boolean;
   seeding: boolean;
+  canCreateMeetings: boolean;
   onSeedDemo: () => Promise<void>;
   onOpenNewMeeting: () => void;
   onSelectMeeting: (meeting: Meeting) => void;
-  onToggleActionStatus: (itemId: string, nextStatus: ActionStatus) => Promise<void>;
-  onNavigateTab: (tab: 'meetings' | 'actions' | 'decisions') => void;
+  onToggleActionStatus: (item: ActionItem, nextStatus: ActionStatus) => Promise<void>;
+  onSelectTask: (item: ActionItem) => void;
+  onNavigateTab: (tab: 'meetings' | 'collective' | 'decisions') => void;
 }
 
 export const OverviewView: React.FC<OverviewViewProps> = ({
@@ -41,10 +44,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   decisions,
   seededDemo,
   seeding,
+  canCreateMeetings,
   onSeedDemo,
   onOpenNewMeeting,
   onSelectMeeting,
   onToggleActionStatus,
+  onSelectTask,
   onNavigateTab,
 }) => {
   const today = getTodayISO();
@@ -54,9 +59,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     const upcomingCount = meetings.filter(
       (m) => (m.status === 'Scheduled' || m.status === 'In Progress') && m.scheduledDate >= today
     ).length;
-    const openActions = actionItems.filter((a) => a.status !== 'Done').length;
+    const openActions = actionItems.filter((a) => a.status !== 'Completed').length;
     const overdueActions = actionItems.filter(
-      (a) => a.status !== 'Done' && a.dueDate && a.dueDate < today
+      (a) => a.status !== 'Completed' && a.dueDate && a.dueDate < today
     ).length;
 
     const weekEnd = addDaysISO(weekStart, 6);
@@ -103,7 +108,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const priorityActions = useMemo(() => {
     const rank = { High: 0, Medium: 1, Low: 2 };
     return actionItems
-      .filter((a) => a.status !== 'Done')
+      .filter((a) => a.status !== 'Completed')
       .sort((a, b) => {
         if (a.dueDate && b.dueDate && a.dueDate !== b.dueDate) {
           return a.dueDate.localeCompare(b.dueDate);
@@ -130,20 +135,22 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-10 sm:p-14 text-center max-w-2xl mx-auto mt-8">
         <h2 className="font-display text-xl font-bold text-slate-900">
-          Your meeting workspace is ready
+          Your StudyMEDIC workspace is ready
         </h2>
         <p className="mt-2 text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
-          Log your first meeting to track agendas, session duration, action items, and decisions—or load a sample schedule to explore the workflow.
+          Log your first meeting to track agendas, session duration, collective tasks, and decisions—or load sample data to explore the workflow.
         </p>
         <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={onOpenNewMeeting}
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Log First Meeting</span>
-          </button>
+          {canCreateMeetings && (
+            <button
+              type="button"
+              onClick={onOpenNewMeeting}
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Log First Meeting</span>
+            </button>
+          )}
           {!seededDemo && (
             <button
               type="button"
@@ -251,7 +258,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
       {/* 2-Column Operational Split */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        {/* Left: Upcoming Schedule */}
+        {/* Left: Upcoming Schedule with Direct Google Calendar Link */}
         <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
             <h2 className="font-display text-base font-semibold text-slate-900">
@@ -272,28 +279,53 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {upcomingMeetings.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => onSelectMeeting(m)}
-                  className="w-full text-left px-6 py-3.5 hover:bg-slate-50 transition-colors flex items-center justify-between gap-4 cursor-pointer"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-900 truncate">{m.title}</p>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                      <span className="font-mono tabular-nums">
-                        {m.scheduledDate === today ? 'Today' : formatShortDate(m.scheduledDate)} · {formatTime12h(m.scheduledTime)}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{m.meetingType}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums">{formatDurationMins(m.durationMins)}</span>
+              {upcomingMeetings.map((m) => {
+                const gcalUrl = buildGoogleCalendarUrl({
+                  title: m.title,
+                  scheduledDate: m.scheduledDate,
+                  scheduledTime: m.scheduledTime,
+                  durationMins: m.durationMins,
+                  location: m.location,
+                  agenda: m.agenda,
+                  notes: m.notes,
+                  assignedEmails: m.assignedEmails,
+                  tier: m.tier,
+                });
+                return (
+                  <div
+                    key={m.id}
+                    onClick={() => onSelectMeeting(m)}
+                    className="px-6 py-3.5 hover:bg-slate-50 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-900 truncate">{m.title}</p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <span className="font-mono tabular-nums">
+                          {m.scheduledDate === today ? 'Today' : formatShortDate(m.scheduledDate)} · {formatTime12h(m.scheduledTime)}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{m.tier || 'Leadership & Managers'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">{formatDurationMins(m.durationMins)}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <a
+                        href={gcalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Schedule on Google Calendar"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors whitespace-nowrap"
+                      >
+                        <CalendarPlus className="w-3 h-3" />
+                        <span className="hidden sm:inline">Google Calendar</span>
+                      </a>
+                      <MeetingStatusLabel status={m.status} />
                     </div>
                   </div>
-                  <MeetingStatusLabel status={m.status} />
-                </button>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
@@ -302,14 +334,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
             <h2 className="font-display text-base font-semibold text-slate-900">
-              Open Action Items
+              Open Collective &amp; Action Tasks
             </h2>
             <button
               type="button"
-              onClick={() => onNavigateTab('actions')}
+              onClick={() => onNavigateTab('collective')}
               className="text-xs font-medium text-blue-700 hover:underline whitespace-nowrap cursor-pointer"
             >
-              Manage all actions
+              Open Collective Board
             </button>
           </div>
 
@@ -324,12 +356,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 return (
                   <div
                     key={item.id}
-                    className="px-6 py-3.5 flex items-start justify-between gap-3 hover:bg-slate-50/60 transition-colors"
+                    onClick={() => onSelectTask(item)}
+                    className="px-6 py-3.5 flex items-start justify-between gap-3 hover:bg-slate-50/60 transition-colors cursor-pointer"
                   >
                     <div className="flex items-start gap-3 min-w-0">
                       <button
                         type="button"
-                        onClick={() => onToggleActionStatus(item.id, 'Done')}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleActionStatus(item, 'Completed');
+                        }}
                         aria-label={`Complete ${item.title}`}
                         className="mt-0.5 w-5 h-5 rounded border border-slate-300 bg-white hover:border-emerald-600 flex items-center justify-center shrink-0 transition-colors cursor-pointer group"
                       >
@@ -339,12 +375,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         <p className="text-sm font-medium text-slate-900 truncate">{item.title}</p>
                         <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                           <span>{item.assignee}</span>
-                          {item.meetingTitle && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="truncate max-w-[180px]">{item.meetingTitle}</span>
-                            </>
-                          )}
+                          <span aria-hidden="true">·</span>
+                          <span>{item.status}</span>
                           <span aria-hidden="true">·</span>
                           <span className={`font-mono tabular-nums ${isOverdue ? 'text-red-600 font-medium' : ''}`}>
                             {item.dueDate

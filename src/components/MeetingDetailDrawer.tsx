@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  CalendarPlus,
   Check,
   CheckCircle2,
   Download,
   Edit3,
+  Lock,
   Pause,
   Play,
   Plus,
@@ -11,6 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { buildGoogleCalendarUrl } from '../lib/calendarUtils';
 import {
   formatDurationMins,
   formatElapsedTimer,
@@ -22,6 +25,8 @@ import {
 import {
   ActionItemInput,
   DecisionInput,
+  getConfidentialNotes,
+  saveConfidentialNotes,
 } from '../lib/firestoreService';
 import {
   ActionItem,
@@ -40,13 +45,23 @@ interface MeetingDetailDrawerProps {
   actionItems: ActionItem[];
   decisions: Decision[];
   userName: string;
+  userEmail: string;
+  canViewCTeamConfidential: boolean;
   onClose: () => void;
   onEditMeeting: (meeting: Meeting) => void;
-  onDeleteMeeting: (meeting: Meeting, linkedDecisions: Decision[], linkedActions: ActionItem[]) => Promise<void>;
+  onDeleteMeeting: (
+    meeting: Meeting,
+    linkedDecisions: Decision[],
+    linkedActions: ActionItem[]
+  ) => Promise<void>;
   onSaveNotes: (meetingId: string, agenda: string, notes: string) => Promise<void>;
-  onUpdateStatus: (meetingId: string, status: MeetingStatus, actualDurationSecs: number) => Promise<void>;
+  onUpdateStatus: (
+    meetingId: string,
+    status: MeetingStatus,
+    actualDurationSecs: number
+  ) => Promise<void>;
   onCreateActionItem: (input: ActionItemInput) => Promise<void>;
-  onToggleActionStatus: (itemId: string, nextStatus: ActionStatus) => Promise<void>;
+  onToggleActionStatus: (itemId: string, nextStatus: ActionStatus, prevStatus: ActionStatus) => Promise<void>;
   onDeleteActionItem: (itemId: string) => Promise<void>;
   onCreateDecision: (input: DecisionInput) => Promise<void>;
   onDeleteDecision: (decisionId: string) => Promise<void>;
@@ -57,6 +72,8 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
   actionItems,
   decisions,
   userName,
+  userEmail,
+  canViewCTeamConfidential,
   onClose,
   onEditMeeting,
   onDeleteMeeting,
@@ -74,6 +91,13 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
   const [savingNotes, setSavingNotes] = useState(false);
   const [notesSavedNotice, setNotesSavedNotice] = useState(false);
 
+  // Confidential C-Team notes (strictly isolated subcollection)
+  const [confDraft, setConfDraft] = useState('');
+  const [confLoadedValue, setConfLoadedValue] = useState('');
+  const [confLoading, setConfLoading] = useState(false);
+  const [savingConf, setSavingConf] = useState(false);
+  const [confSavedNotice, setConfSavedNotice] = useState(false);
+
   // Live timer state
   const [timerRunning, setTimerRunning] = useState(false);
   const [elapsedSecs, setElapsedSecs] = useState(0);
@@ -85,6 +109,7 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
   // Inline Action Item form
   const [newActionTitle, setNewActionTitle] = useState('');
   const [newActionAssignee, setNewActionAssignee] = useState(userName);
+  const [newActionOwnerEmail, setNewActionOwnerEmail] = useState(userEmail);
   const [newActionDue, setNewActionDue] = useState('');
   const [newActionPriority, setNewActionPriority] = useState<PriorityLevel>('Medium');
   const [addingAction, setAddingAction] = useState(false);
@@ -114,9 +139,29 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
     setTimerRunning(false);
     setConfirmDelete(false);
     setNotesSavedNotice(false);
+    setConfSavedNotice(false);
     setNewActionAssignee(meeting.attendees[0] || userName);
+    setNewActionOwnerEmail(meeting.assignedEmails?.[0] || userEmail);
     setNewDecisionBy(meeting.attendees[0] || userName);
-  }, [meeting?.id]); // Reset when switching selected meeting
+
+    if (canViewCTeamConfidential) {
+      setConfLoading(true);
+      getConfidentialNotes(meeting.id)
+        .then((res) => {
+          const val = res?.confidentialNotes || '';
+          setConfDraft(val);
+          setConfLoadedValue(val);
+        })
+        .catch(() => {
+          setConfDraft('');
+          setConfLoadedValue('');
+        })
+        .finally(() => setConfLoading(false));
+    } else {
+      setConfDraft('');
+      setConfLoadedValue('');
+    }
+  }, [meeting?.id, canViewCTeamConfidential]);
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -130,6 +175,19 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
 
   const isLocked = meeting.status === 'Cancelled';
   const notesDirty = agendaDraft !== meeting.agenda || notesDraft !== meeting.notes;
+  const confDirty = confDraft !== confLoadedValue;
+
+  const calendarUrl = buildGoogleCalendarUrl({
+    title: meeting.title,
+    scheduledDate: meeting.scheduledDate,
+    scheduledTime: meeting.scheduledTime,
+    durationMins: meeting.durationMins,
+    location: meeting.location,
+    agenda: agendaDraft,
+    notes: notesDraft,
+    assignedEmails: meeting.assignedEmails || [],
+    tier: meeting.tier,
+  });
 
   const handleSaveNotes = async () => {
     if (isLocked) return;
@@ -140,6 +198,19 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
       window.setTimeout(() => setNotesSavedNotice(false), 2000);
     } finally {
       setSavingNotes(false);
+    }
+  };
+
+  const handleSaveConfidential = async () => {
+    if (isLocked || !canViewCTeamConfidential) return;
+    setSavingConf(true);
+    try {
+      await saveConfidentialNotes(meeting.id, confDraft, userEmail);
+      setConfLoadedValue(confDraft);
+      setConfSavedNotice(true);
+      window.setTimeout(() => setConfSavedNotice(false), 2000);
+    } finally {
+      setSavingConf(false);
     }
   };
 
@@ -177,25 +248,28 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
     const lines: string[] = [
       `# ${meeting.title}`,
       '',
+      `- Tier: ${meeting.tier || 'Leadership & Managers'}`,
       `- Date: ${formatFullDate(meeting.scheduledDate)} at ${formatTime12h(meeting.scheduledTime)}`,
       `- Type: ${meeting.meetingType}`,
       `- Status: ${meeting.status}`,
       `- Planned Duration: ${formatDurationMins(meeting.durationMins)}`,
       `- Tracked Duration: ${formatElapsedTimer(elapsedSecs)}`,
       meeting.location ? `- Location: ${meeting.location}` : '',
-      meeting.attendees.length ? `- Attendees: ${meeting.attendees.join(', ')}` : '',
+      meeting.assignedEmails?.length ? `- Assigned Users: ${meeting.assignedEmails.join(', ')}` : '',
       '',
-      '## Agenda',
+      '## General Agenda',
       agendaDraft || '_No agenda recorded._',
       '',
-      '## Meeting Notes',
+      '## General Discussion Notes',
       notesDraft || '_No notes recorded._',
       '',
       '## Decisions Logged',
       ...(linkedDecisions.length
         ? linkedDecisions.map(
             (d) =>
-              `- **${d.summary}** (${d.impact} impact · Decided by ${d.decidedBy} on ${d.decidedDate})${d.rationale ? `\n  Rationale: ${d.rationale}` : ''}`
+              `- **${d.summary}** (${d.impact} impact · Decided by ${d.decidedBy} on ${d.decidedDate})${
+                d.rationale ? `\n  Rationale: ${d.rationale}` : ''
+              }`
           )
         : ['_No decisions logged._']),
       '',
@@ -203,7 +277,9 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
       ...(linkedActions.length
         ? linkedActions.map(
             (a) =>
-              `- [${a.status === 'Done' ? 'x' : ' '}] ${a.title} — Owner: ${a.assignee}${a.dueDate ? ` (Due ${a.dueDate})` : ''} [${a.priority}]`
+              `- [${a.status === 'Completed' ? 'x' : ' '}] ${a.title} — Owner: ${a.assignee}${
+                a.dueDate ? ` (Due ${a.dueDate})` : ''
+              } [${a.priority} · ${a.status}]`
           )
         : ['_No action items assigned._']),
     ].filter((line) => line !== undefined);
@@ -212,7 +288,8 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    const slug = meeting.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'meeting';
+    const slug =
+      meeting.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'meeting';
     a.download = `${meeting.scheduledDate}-${slug}-minutes.md`;
     document.body.appendChild(a);
     a.click();
@@ -228,11 +305,17 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
       await onCreateActionItem({
         meetingId: meeting.id,
         meetingTitle: meeting.title,
+        tier: meeting.tier || 'Leadership & Managers',
         title: newActionTitle.trim(),
+        description: '',
         assignee: newActionAssignee.trim(),
+        ownerEmail: newActionOwnerEmail.trim().toLowerCase() || userEmail,
+        assignedEmails: meeting.assignedEmails || [userEmail],
+        taggedEmails: [],
+        isCollective: (meeting.assignedEmails || []).length > 1,
         dueDate: newActionDue,
         priority: newActionPriority,
-        status: 'Open',
+        status: 'To Do / Not Started',
       });
       setNewActionTitle('');
       setNewActionDue('');
@@ -249,6 +332,7 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
       await onCreateDecision({
         meetingId: meeting.id,
         meetingTitle: meeting.title,
+        assignedEmails: meeting.assignedEmails || [userEmail],
         summary: newDecisionSummary.trim(),
         rationale: newDecisionRationale.trim(),
         decidedBy: newDecisionBy.trim(),
@@ -283,7 +367,9 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
         {/* Top Drawer Bar */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <span className="font-medium text-slate-700">{meeting.tier || 'Leadership & Managers'}</span>
+              <span aria-hidden="true">·</span>
               <span>{meeting.meetingType}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums">
@@ -298,11 +384,13 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
             >
               {meeting.title}
             </h2>
-            {(meeting.location || meeting.attendees.length > 0) && (
+            {(meeting.location || (meeting.assignedEmails || []).length > 0) && (
               <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
                 {meeting.location ? meeting.location : ''}
-                {meeting.location && meeting.attendees.length > 0 ? ' · ' : ''}
-                {meeting.attendees.length > 0 ? `Attendees: ${meeting.attendees.join(', ')}` : ''}
+                {meeting.location && (meeting.assignedEmails || []).length > 0 ? ' · ' : ''}
+                {(meeting.assignedEmails || []).length > 0
+                  ? `Assigned: ${meeting.assignedEmails.join(', ')}`
+                  : ''}
               </p>
             )}
           </div>
@@ -319,7 +407,7 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
 
         {/* Session Controls & Timer Strip */}
         <div className="px-6 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <select
               aria-label="Meeting status"
               value={meeting.status}
@@ -366,7 +454,7 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
                       className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <Square className="w-3 h-3" />
-                      <span>End &amp; Complete</span>
+                      <span>Complete</span>
                     </button>
                   )}
                 </>
@@ -374,7 +462,17 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={calendarUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              <CalendarPlus className="w-3.5 h-3.5" />
+              <span>Schedule on Google Calendar</span>
+            </a>
+
             {!isLocked && (
               <button
                 type="button"
@@ -426,7 +524,7 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
 
         {isLocked && (
           <div className="px-6 py-2.5 bg-red-50 border-b border-red-200 text-xs text-red-700">
-            This meeting was cancelled and is read-only. You can export minutes or delete the record.
+            This meeting was cancelled and is read-only.
           </div>
         )}
 
@@ -474,7 +572,7 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label htmlFor="drawer-agenda" className="text-xs font-medium text-slate-700">
-                    Agenda
+                    General Discussion Agenda (shared on Google Calendar)
                   </label>
                   <span className="text-xs font-mono tabular-nums text-slate-400">
                     {agendaDraft.length}/{LIMITS.AGENDA_MAX}
@@ -488,14 +586,14 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
                   value={agendaDraft}
                   onChange={(e) => setAgendaDraft(e.target.value)}
                   placeholder="Outline discussion topics and time allocations..."
-                  className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 disabled:bg-slate-50 resize-y"
+                  className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 disabled:bg-slate-50 resize-y"
                 />
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label htmlFor="drawer-notes" className="text-xs font-medium text-slate-700">
-                    Meeting Minutes &amp; Discussion Notes
+                    General Summary &amp; Minutes
                   </label>
                   <span className="text-xs font-mono tabular-nums text-slate-400">
                     {notesDraft.length}/{LIMITS.NOTES_MAX}
@@ -503,24 +601,24 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
                 </div>
                 <textarea
                   id="drawer-notes"
-                  rows={10}
+                  rows={7}
                   disabled={isLocked}
                   maxLength={LIMITS.NOTES_MAX}
                   value={notesDraft}
                   onChange={(e) => setNotesDraft(e.target.value)}
                   placeholder="Record key takeaways, open questions, and context..."
-                  className="w-full px-3.5 py-2.5 text-sm text-slate-900 leading-relaxed bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 disabled:bg-slate-50 resize-y"
+                  className="w-full px-3.5 py-2.5 text-sm text-slate-900 leading-relaxed bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 disabled:bg-slate-50 resize-y"
                 />
               </div>
 
               {!isLocked && (
-                <div className="flex items-center justify-between pt-2">
+                <div className="flex items-center justify-between pt-1">
                   <span className="text-xs text-slate-500">
                     {notesSavedNotice
-                      ? 'Minutes saved to workspace.'
+                      ? 'General minutes saved.'
                       : notesDirty
-                        ? 'Unsaved edits in agenda or notes.'
-                        : 'All notes synced.'}
+                        ? 'Unsaved edits in general agenda or notes.'
+                        : 'General minutes synced.'}
                   </span>
                   <button
                     type="button"
@@ -528,16 +626,68 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
                     onClick={handleSaveNotes}
                     className="px-4 py-2 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-40 rounded-lg transition-colors cursor-pointer"
                   >
-                    {savingNotes ? 'Saving...' : 'Save Minutes'}
+                    {savingNotes ? 'Saving...' : 'Save General Minutes'}
                   </button>
                 </div>
               )}
+
+              {/* Isolated C-Team Confidential Notes Section */}
+              <div className="pt-5 border-t border-slate-200">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                    <Lock className="w-3.5 h-3.5 text-slate-500" />
+                    <span>C-Team Confidential Notes (Never included in Calendar invites)</span>
+                  </div>
+                </div>
+
+                {!canViewCTeamConfidential ? (
+                  <div className="border border-slate-200 bg-slate-50 rounded-lg p-4 text-xs text-slate-600">
+                    Access restricted. Only Admin or users granted C-Team Confidential visibility can view or edit confidential notes.
+                  </div>
+                ) : confLoading ? (
+                  <div className="h-24 bg-slate-100 rounded-lg animate-pulse" />
+                ) : (
+                  <div className="space-y-3">
+                    <textarea
+                      rows={4}
+                      disabled={isLocked}
+                      maxLength={LIMITS.NOTES_MAX}
+                      value={confDraft}
+                      onChange={(e) => setConfDraft(e.target.value)}
+                      placeholder="Confidential executive discussion, compensation, or strategic notes..."
+                      className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-amber-50/40 border border-amber-200 rounded-lg focus:outline-none focus:border-amber-600 disabled:bg-slate-50 resize-y"
+                    />
+                    {!isLocked && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-slate-500">
+                          {confSavedNotice
+                            ? 'Confidential notes saved.'
+                            : confDirty
+                              ? 'Unsaved confidential edits.'
+                              : 'Confidential vault synced.'}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!confDirty || savingConf}
+                          onClick={handleSaveConfidential}
+                          className="px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-40 rounded-lg transition-colors cursor-pointer"
+                        >
+                          {savingConf ? 'Saving...' : 'Save Confidential Notes'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
           {activeTab === 'actions' && (
             <div className="space-y-6">
-              <form onSubmit={handleAddAction} className="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3">
+              <form
+                onSubmit={handleAddAction}
+                className="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3"
+              >
                 <p className="text-xs font-medium text-slate-700">Assign Follow-up Action Item</p>
                 <input
                   type="text"
@@ -548,14 +698,21 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
                   placeholder="What needs to be done?"
                   className="w-full px-3 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                 />
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
                   <input
                     type="text"
                     required
                     maxLength={LIMITS.ASSIGNEE_MAX}
                     value={newActionAssignee}
                     onChange={(e) => setNewActionAssignee(e.target.value)}
-                    placeholder="Owner"
+                    placeholder="Owner Name"
+                    className="px-3 py-1.5 text-xs text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                  />
+                  <input
+                    type="email"
+                    value={newActionOwnerEmail}
+                    onChange={(e) => setNewActionOwnerEmail(e.target.value)}
+                    placeholder="Owner Email"
                     className="px-3 py-1.5 text-xs text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                   />
                   <input
@@ -595,14 +752,20 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
               ) : (
                 <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl bg-white">
                   {linkedActions.map((item) => {
-                    const isDone = item.status === 'Done';
+                    const isDone = item.status === 'Completed';
                     return (
                       <div key={item.id} className="p-4 flex items-start justify-between gap-3">
                         <div className="flex items-start gap-3 min-w-0">
                           <button
                             type="button"
-                            onClick={() => onToggleActionStatus(item.id, isDone ? 'Open' : 'Done')}
-                            aria-label={isDone ? 'Mark open' : 'Mark done'}
+                            onClick={() =>
+                              onToggleActionStatus(
+                                item.id,
+                                isDone ? 'To Do / Not Started' : 'Completed',
+                                item.status
+                              )
+                            }
+                            aria-label={isDone ? 'Mark To Do' : 'Mark Completed'}
                             className={`mt-0.5 w-5 h-5 rounded border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                               isDone
                                 ? 'bg-emerald-600 border-emerald-600 text-white'
@@ -612,26 +775,20 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
                             {isDone && <Check className="w-3.5 h-3.5" />}
                           </button>
                           <div className="min-w-0">
-                            <p className={`text-sm font-medium ${isDone ? 'line-through text-slate-400' : 'text-slate-900'}`}>
+                            <p
+                              className={`text-sm font-medium ${
+                                isDone ? 'line-through text-slate-400' : 'text-slate-900'
+                              }`}
+                            >
                               {item.title}
                             </p>
                             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                               <span>{item.assignee}</span>
                               <span aria-hidden="true">·</span>
+                              <span>{item.status}</span>
+                              <span aria-hidden="true">·</span>
                               <span className="font-mono tabular-nums">
                                 {item.dueDate ? `Due ${formatShortDate(item.dueDate)}` : 'No due date'}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span
-                                className={
-                                  item.priority === 'High'
-                                    ? 'text-red-600 font-medium'
-                                    : item.priority === 'Medium'
-                                      ? 'text-amber-700'
-                                      : 'text-slate-500'
-                                }
-                              >
-                                {item.priority}
                               </span>
                             </div>
                           </div>
@@ -654,7 +811,10 @@ export const MeetingDetailDrawer: React.FC<MeetingDetailDrawerProps> = ({
 
           {activeTab === 'decisions' && (
             <div className="space-y-6">
-              <form onSubmit={handleAddDecision} className="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3">
+              <form
+                onSubmit={handleAddDecision}
+                className="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3"
+              >
                 <p className="text-xs font-medium text-slate-700">Record a Decision</p>
                 <input
                   type="text"
